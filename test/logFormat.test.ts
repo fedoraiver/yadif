@@ -78,6 +78,33 @@ test('fallback events render readable fields and omit metadata from the body', (
   })), ['[Test] Event [3ms]', '  count: 1', '  nested.path: src/file.ts']);
 });
 
+test('SCM and Graph logs retain readable repository, endpoint and file details', () => {
+  assert.deepEqual(formatLogEntry(entry('scm.registered', { root: '/repo', label: 'Yadif' })), [
+    '[SCM] /repo | Registered Yadif; commit input hidden',
+  ]);
+  assert.deepEqual(formatLogEntry(entry('scm.updated', {
+    root: '/repo', base: { label: 'main', sha }, target: { label: 'Working Tree' },
+    changes: [{ status: 'R', oldPath: 'old.ts', path: 'new.ts' }], filter: 'new',
+  })), [
+    '[SCM] /repo | 1 visible files; filter: "new"', `  Base: main (${sha})`,
+    '  Target: Working Tree', '  R old.ts -> new.ts',
+  ]);
+  assert.deepEqual(formatLogEntry(entry('graph.endpoint.selected', {
+    root: '/repo', side: 'base', endpoint: { label: 'feature', sha },
+  })), [`[Graph] /repo | Set base: feature (${sha})`]);
+});
+
+test('Graph history diagnostics retain the original Git reference and returned item count', () => {
+  assert.deepEqual(formatLogEntry(entry('graph.history.ready', {
+    root: '/repo', parentRef: { id: 'refs/heads/main', name: 'main', revision: sha },
+  })), ['[Graph] /repo | Connected to the original Git history', `  Current: main (${sha})`]);
+  assert.deepEqual(formatLogEntry(entry('graph.history.loaded', {
+    root: '/repo', count: 2, refs: [sha], durationMs: 0,
+  }, 'debug')), ['[Graph] /repo | Read 2 history items [0ms]', `  Reference: ${sha}`]);
+  assert.deepEqual(formatLogEntry(entry('graph.history.failed', { root: '/repo', message: 'Git query failed' }, 'error')),
+    ['[Graph] /repo | History query failed: Git query failed']);
+});
+
 test('formats repository, state, command, content, activation and validation events', () => {
   assert.deepEqual(formatLogEntry(entry('repository.discovery.completed', { roots: ['/one', '/two'], errors: [] })), [
     '[Repository] Discovered 2 repositories', '  Repository: /one', '  Repository: /two',

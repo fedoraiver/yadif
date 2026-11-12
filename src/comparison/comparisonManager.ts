@@ -4,9 +4,10 @@ import * as vscode from 'vscode';
 import { compare } from '../git/diff';
 import { discoverRepository } from '../git/repository';
 import { runGit, setGitPath } from '../utils/gitProcess';
-import { isSelection } from './comparisonState';
+import { initialSelection, isSelection } from './comparisonState';
 import { ComparisonSelection, RepositoryComparison } from './types';
 import { errorDetails, Logger, silentLogger } from '../logging/logger';
+import { gitParentKey, resolveGitParents } from '../scm/gitParentResolver';
 
 interface GitRepository {
   rootUri: vscode.Uri;
@@ -32,11 +33,14 @@ export class ComparisonManager implements vscode.Disposable {
   private readonly events = new vscode.EventEmitter<void>();
   private readonly subscriptions: vscode.Disposable[] = [];
   private git?: GitAPI;
+  private gitExports: unknown;
+  private gitParents: ReadonlyMap<string, vscode.SourceControl> = new Map();
   private disposed = false;
   private discovery = 0;
   private persistence: PromiseLike<void> = Promise.resolve();
   readonly onDidChange = this.events.event;
   discoveryError?: string;
+  gitParentError?: string;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -45,6 +49,7 @@ export class ComparisonManager implements vscode.Disposable {
 
   get repositories(): readonly RepositoryComparison[] { return [...this.entries.values()]; }
   get(root: string): RepositoryComparison | undefined { return this.entries.get(root); }
+  getGitParent(root: string): vscode.SourceControl | undefined { return this.gitParents.get(gitParentKey(root)); }
   config(root?: string): vscode.WorkspaceConfiguration {
     return vscode.workspace.getConfiguration('yadif', root ? vscode.Uri.file(root) : undefined);
   }
@@ -54,18 +59,27 @@ export class ComparisonManager implements vscode.Disposable {
     if (extension) {
       try {
         const exports = await extension.activate();
+        this.gitExports = exports;
         if (exports.getAPI) {
           this.git = exports.getAPI(1);
           setGitPath(this.git.git.path);
           this.logger.debug('repository.gitApi.connected', { gitPath: this.git.git.path });
           this.subscriptions.push(
             this.git.onDidOpenRepository(() => { void this.discover(); }),
-            this.git.onDidCloseRepository(() => { void this.discover(); }),
+            this.git.onDidCloseRepository(repository => {
+              const root = gitParentKey(repository.rootUri.fsPath);
+              this.gitParents = new Map([...this.gitParents].filter(([, parent]) => gitParentKey(parent.rootUri!.fsPath) !== root));
+              this.events.fire();
+              void this.discover();
+            }),
           );
         }
       } catch (error) {
         this.logger.debug('repository.gitApi.unavailable', errorDetails(error));
       }
+    }
+    if (!this.git) {
+      this.gitParentError = 'Yadif Tool requires the built-in Git extension to be enabled and available. Enable Git and reload VS Code 1.146.0.';
     }
     this.subscriptions.push(
       vscode.workspace.onDidChangeWorkspaceFolders(() => { void this.discover(); }),
@@ -97,10 +111,13 @@ export class ComparisonManager implements vscode.Disposable {
       if (result.status === 'fulfilled') { roots.add(result.value); }
       else { errors.push(result.reason instanceof Error ? result.reason.message : String(result.reason)); }
     }
+    const parentResolution = this.git ? await resolveGitParents(this.gitExports, this.git.repositories, realpath) : undefined;
     if (this.disposed || generation !== this.discovery) {
       this.logger.debug('repository.discovery.cancelled', { generation });
       return;
     }
+    this.gitParents = parentResolution?.parents ?? new Map();
+    if (parentResolution) { this.gitParentError = parentResolution.error; }
     this.discoveryError = errors.length ? `Some repositories could not be opened: ${[...new Set(errors)].join(' ')}` : undefined;
     for (const [root] of this.entries) {
       if (roots.has(root)) { continue; }
@@ -116,10 +133,10 @@ export class ComparisonManager implements vscode.Disposable {
     const added: string[] = [];
     for (const root of roots) {
       if (this.entries.has(root)) { continue; }
-      const selection = this.config(root).get<boolean>('persistComparison', true) && isSelection(saved[root])
-        ? saved[root] : undefined;
+      const restore = this.config(root).get<boolean>('persistComparison', true) && isSelection(saved[root]);
+      const selection = initialSelection(saved[root], restore);
       this.entries.set(root, { root, name: path.basename(root), selection, loading: false });
-      if (selection) { this.logger.info('state.restored', { root, selection }); }
+      this.logger.info(restore ? 'state.restored' : 'state.initialized', { root, selection });
       added.push(root);
       this.watch(root);
     }
@@ -207,7 +224,6 @@ export class ComparisonManager implements vscode.Disposable {
     this.jobs.set(root, controller);
     const started = Date.now();
     entry.loading = true;
-    entry.result = undefined;
     entry.error = undefined;
     this.logger.info('comparison.started', { root, base: entry.selection.base, target: entry.selection.target });
     this.events.fire();
@@ -249,6 +265,7 @@ export class ComparisonManager implements vscode.Disposable {
 
   dispose(): void {
     this.disposed = true;
+    this.gitParents = new Map();
     for (const job of this.jobs.values()) { job.abort(); }
     for (const timer of this.timers.values()) { clearTimeout(timer); }
     for (const watchers of this.watchers.values()) { watchers.forEach(watcher => watcher.dispose()); }

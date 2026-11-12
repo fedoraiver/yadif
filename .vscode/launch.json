@@ -4,7 +4,7 @@
     "name": "Run yadif Extension",
     "type": "extensionHost",
     "request": "launch",
-    "args": ["--extensionDevelopmentPath=${workspaceFolder}"],
+    "args": ["--extensionDevelopmentPath=${workspaceFolder}", "--enable-proposed-api=yadif.yadif"],
     "outFiles": ["${workspaceFolder}/out/**/*.js"],
     "preLaunchTask": "npm: compile"
   }]

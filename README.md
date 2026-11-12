@@ -2,103 +2,111 @@
 
 # yadif
 
-A lightweight VS Code extension for comparing Git snapshots. Select commits, branches, tags, HEAD, the Index, or the Working Tree, then browse changed files in VS Code's built-in **Source Control** sidebar. Click a file to open the native Diff Editor.
+Compare Git snapshots in VS Code's native Source Control interface. Choose commits, branches, tags, HEAD, Index, or Working Tree; open files in the native Diff Editor or use Open All Changes for Multi Diff.
 
-Comparisons follow `git diff A B`: Base is on the left and Target is on the right. Working Tree comparisons include staged and unstaged changes to tracked files, plus untracked files when enabled. The extension only reads the repository and files on disk.
+Comparisons follow `git diff A B`: Base is on the left and Target on the right. Working Tree includes staged and unstaged tracked changes, plus untracked files when enabled. The comparison engine only reads the repository and files on disk.
 
-## Installation and debugging
+## Install the experimental VSIX
 
-Installing the VSIX requires **VS Code 1.95 or later** and Git available from the command line. Building from source additionally requires **Node.js 22 or later** for the VSIX packaging tool, vsce 4.
+The build is identified by its Git commit hash, targets **VS Code 1.146.0**, and requires Git. It uses experimental SCM APIs and is distributed as a personal VSIX. The [official Proposed API guide](https://code.visualstudio.com/api/advanced-topics/using-proposed-api) recommends Insiders for proposed API development; this package requires explicit API enablement and is not a normal Marketplace release.
 
-To install a packaged release:
+1. In Extensions, choose **… → Install from VSIX…** and select `yadif.vsix`.
+2. Fully exit all VS Code windows, then launch the repository with the required flag:
 
-1. In VS Code's Extensions view, select **… → Install from VSIX…**.
-2. Choose `yadif-0.1.1.vsix`.
-3. Open a Git repository and run `yadif: Select Base` from the Command Palette.
+   ```powershell
+   code --enable-proposed-api=yadif.yadif "C:\path\to\repository"
+   ```
 
-To build from source:
+For persistent API enablement, run **Preferences: Configure Runtime Arguments** and add `"enable-proposed-api": ["yadif.yadif"]` to the existing `argv.json` object. Save, fully exit VS Code, and restart normally. A window reload alone does not apply missing launch arguments. Missing experimental APIs produce setup guidance. yadif does not change global settings or create configuration files in your repository.
+
+## Use native Source Control
+
+New repositories start at **HEAD → Working Tree**. Saved endpoints are restored when persistence is enabled.
+
+```text
+Repositories
+└── demo
+    └── Yadif Tool  HEAD → Working Tree
+Changes
+└── Changes (N)
+    └── changed files
+Graph
+└── demo's native Git history
+```
+
+Select **demo** for its regular Git changes; select **Yadif Tool** for comparison results in the same built-in Changes view. Yadif Tool is automatically associated with its original Git repository and appears as its child in the repository list. Existing worktree children retain their native ordering. Multiple repositories receive separate tools named `Yadif Tool · repository`.
+
+The tool row shows a comparison summary such as **HEAD → Working Tree**. Its tooltip retains endpoint labels and full resolved commit SHAs. Click the summary to choose Base or Target, then select the endpoint. VS Code controls its native text styling through the active theme. Its repository context menu also provides **Select Base** and **Select Target**. Search commits by message or SHA, choose a branch/tag, or enter a revision directly.
+
+In the native Graph, right-click one real commit and choose **Set as Yadif Base** or **Set as Yadif Target**. The command updates the Yadif comparison for that Git repository and preserves the other endpoint. Multiple selections and virtual incoming/outgoing nodes are not valid endpoints.
+
+When Graph automatically selects **Yadif Tool**, it now displays the corresponding Git repository's history through a forwarding bridge. Queries, references, and history events come from the original Git provider; manual pinning is no longer required to see commits. The Tool keeps its own native provider identity, so switching between Git and Tool can change Graph filters, scroll position, or selection. If you prefer Graph to stay on the original provider identity, explicitly choose demo in the native status-bar repository selector once per window session. That optional pin must be repeated after reloading.
+
+Click a comparison file for Diff. Repeated clicks on the same comparison file reuse its existing Diff tab; the tab title is the filename. Renames use the old path on the left and the new path on the right; added/deleted files have an empty missing side. Statuses include `M` modified, `A` added, `D` deleted, `R` renamed, `C` copied when Git detects it, `U` untracked, `T` type changed, and `!` conflicted.
+
+Refreshing the same comparison keeps the last successful file list, counts, and decorations visible until the new result is ready. Unchanged rows keep their identity and the title stays `Changes`, using the existing native progress display. A failed refresh keeps the last result and marks the group `Changes (Comparison failed)`; an initial failure has no file list. Selecting different endpoints or clearing the comparison removes the previous result.
+
+Changes uses native Git status letters and theme colors alongside the normal file type icons. Turning off `git.decorations.enabled` uses Git's light/dark SVG status icons instead. Comparison decorations are isolated from the original Git Changes and Explorer. Working-file diagnostic counts, such as the `1` beside a Git status, are not copied onto historical comparison rows.
+
+Provider and Changes menus, file context menus, and the Command Palette expose these actions:
+
+| Action | Purpose |
+| --- | --- |
+| Edit Comparison Endpoints | Choose Base or Target from the tool-row summary |
+| Select Base / Select Target | Edit endpoints directly |
+| Compare with Working Tree / Compare with HEAD | Choose a Target quickly |
+| Swap Sides / Refresh | Reverse or recalculate the comparison |
+| Clear Comparison | Clear this comparison and remove its saved endpoints; reopening starts at HEAD → Working Tree |
+| Open All Changes | Open native Multi Diff |
+| Filter Files | Filter comparison resources by path or status |
+| Toggle Tree / List | Choose native View as Tree / View as List |
+| Open Working File | Open the normal workspace file |
+| Show Output | Open the yadif log channel |
+
+Commands use the SCM provider/resource being acted on, or ask which repository to use. Worktrees keep independent comparisons. Yadif Tool hides its commit input and provides no commit, stage, or discard actions.
+
+## Output logs
+
+Open **View → Output** and select **yadif**, or run **yadif: Show Output**. The channel is created on activation.
+
+Readable English logs retain repository paths, endpoint labels and full SHAs, file statuses, rename paths, command results, and read byte counts. VS Code supplies timestamps and levels; timed summary lines end with `[123ms]`, including `[0ms]`. Control characters in paths are escaped. File contents and virtual-URI JSON queries are excluded. Internal structured history retains up to 1,000 events for diagnostics.
+
+Use **Developer: Set Log Level... → yadif → Debug / Trace** for additional Git queries and reads.
+
+## Settings
+
+| Setting | Meaning |
+| --- | --- |
+| `yadif.includeUntracked` | Include untracked, non-ignored files; default `true` |
+| `yadif.detectRenames` | Ask Git to detect renames; default `true` |
+| `yadif.autoRefresh` | Refresh after debounced file/Git changes; default `true` |
+| `yadif.defaultTarget` | Target used when manually creating a selection after clearing: `workingTree`, `HEAD`, or `index` |
+| `yadif.persistComparison` | Restore each repository's endpoints; default `true` |
+| `yadif.maxFileSizeMB` | On-demand virtual snapshot read limit; default 10 MiB |
+| `scm.defaultViewMode` | Initial native `tree` or `list` preference; use native display actions to change the current view |
+
+Layout follows the native Changes Tree/List mode, shared with the other SCM providers. There is no separate yadif layout setting; obsolete `yadif.layout` entries can be removed from existing configuration.
+
+## Editing and limitations
+
+- Base always opens as a read-only virtual snapshot, including a Working Tree Base. A present Working Tree Target opens the real editable workspace file; normal editor edits and Save update that file. Index, revision, and missing Target sides remain read-only. Multi Diff uses the same rule.
+- Comparison file lists read disk state. The editable Working Tree Target uses the native document and can display unsaved buffers; save before refreshing the file list.
+- File lists do not preload file bodies. Virtual snapshot reads enforce `yadif.maxFileSizeMB`; editable Working Tree targets use VS Code's native file and large-file handling.
+- Binary content retains its bytes. Non-UTF-8 text can use **Reopen with Encoding**.
+- Git LFS pointers are shown as stored; no objects are fetched. Submodule gitlinks require opening the submodule repository.
+- Missing revisions and Git/read failures produce errors for reselection or refresh.
+- Experimental SCM APIs can change. The extension's types and proposal declarations are pinned to 1.146.0.
+- Automatic placement uses a read-only adapter to the built-in Git integration in 1.146.0. If that integration changes, yadif reports the incompatibility and defers the tool instead of placing it under an unrelated repository. VS Code upgrades require a compatibility check.
+- To keep the repository row named Yadif Tool, its provider has no `rootUri`. Native Tree view can therefore include filesystem parent folders; choose native List view if you prefer file rows without that grouping.
+
+## Development
+
+Source builds require Node.js 22 or later for vsce 4. GitLens and third-party Git Graph extensions are not required.
 
 ```sh
 npm install
-npm run compile
 npm test
 npm run package
 ```
 
-The installation package is generated in the project root. To debug from source, open this project in VS Code, run `npm install`, and press **F5** to start an Extension Development Host. Open the repository you want to compare in the new window.
-
-## Usage
-
-1. Run `yadif: Select Base` and choose a commit, branch, tag, HEAD, Index, or Working Tree in QuickPick. Search by commit message, short SHA, or branch name, or enter a full or abbreviated SHA directly.
-2. Run `yadif: Select Target` to choose the right endpoint. The first Base selection uses the configured default Target.
-3. Open the yadif comparison view in Source Control. Each repository node contains Base, Target, and changed files.
-4. Click a file to compare its versions. Use its context menu to open the working file.
-
-`Compare with Working Tree` and `Compare with HEAD` select a Target quickly. `Swap Sides` reverses the comparison, `Refresh` recalculates it, and `Clear Comparison` removes the selected repository's comparison and saved selection.
-
-Statuses include `M` modified, `A` added, `D` deleted, `R` renamed, `C` copied when detected by Git, and `U` untracked. Renames use the old path on the left and the new path on the right. The missing side of an addition or deletion is empty.
-
-The view title bar provides refresh, swap, and clear actions. Additional actions are available from the Command Palette or view menus:
-
-| Action | Purpose |
-| --- | --- |
-| Select Base / Select Target | Choose comparison endpoints |
-| Compare with Working Tree / Compare with HEAD | Select a Target quickly |
-| Swap Sides | Exchange Base and Target |
-| Refresh | Read Git state and disk contents again |
-| Clear Comparison | Remove the comparison |
-| Open All Changes | Open the native multi-file Changes Editor |
-| Filter Files | Filter the comparison list by file path |
-| Toggle Tree / List | Organize files in folders or show a flat list |
-| Show Output | Open the yadif log channel |
-
-In a multi-repository workspace, each repository keeps independent endpoints and results. Commands use the repository node being acted on or prompt for a repository. Full repository paths distinguish repositories with the same name. Git worktrees are treated as separate repositories.
-
-## Output logs
-
-Open **View → Output** and select **yadif** from the channel dropdown, or run **yadif: Show Output** from the Command Palette. The channel is created when the extension activates.
-
-Log messages use readable English rather than JSON. VS Code supplies the timestamp and log-level prefix, so the message body does not repeat them. Timed summary lines end with a bracketed duration such as `[123ms]`; comparisons show a summary followed by one line per changed file. Endpoints retain their labels and full commit SHAs, and renamed files include both paths. Control characters in paths are escaped so they cannot create misleading log lines.
-
-Logs include read byte counts, Git query results, and error details, but exclude file contents. Structured events remain in the internal diagnostic history and validation reports. Run **Developer: Set Log Level...**, choose **yadif**, and select **Debug** or **Trace** for additional Git and file-read details.
-
-## Settings
-
-Search for `yadif` in VS Code Settings or edit your user settings:
-
-```json
-{
-  "yadif.includeUntracked": true,
-  "yadif.detectRenames": true,
-  "yadif.autoRefresh": true,
-  "yadif.defaultTarget": "workingTree",
-  "yadif.persistComparison": true,
-  "yadif.layout": "tree",
-  "yadif.maxFileSizeMB": 10
-}
-```
-
-| Setting | Meaning |
-| --- | --- |
-| `includeUntracked` | Include untracked files in Working Tree comparisons, respecting Git ignore rules |
-| `detectRenames` | Ask Git to detect renames; disable for less computation on large comparisons |
-| `autoRefresh` | Refresh after debounced file or Git state changes |
-| `defaultTarget` | Initial Target: `workingTree`, `HEAD`, or `index` |
-| `persistComparison` | Remember each repository's endpoints in workspace state |
-| `layout` | Folder `tree` or flat `list` |
-| `maxFileSizeMB` | Maximum file size loaded on demand; defaults to 10 MiB |
-
-## Read-only behavior and limitations
-
-- The comparison view provides no Stage, Unstage, Discard, or commit actions. Historical, Index, and Working Tree comparison contents open through read-only virtual files. Opening a working file opens the normal file in your workspace.
-- Working Tree means files on disk. Unsaved editor changes do not participate; save them before refreshing.
-- Computing the file list does not preload file contents. Contents are read when opened, and files larger than the configured limit produce a clear message.
-- Binary data retains its original bytes so VS Code can choose a suitable viewer. Non-UTF-8 text can be reopened with its actual encoding using **Reopen with Encoding** in the editor status bar.
-- Git LFS files display the pointer stored in the Git object. The extension does not fetch LFS objects automatically.
-- Submodule gitlinks are not ordinary file contents. They produce an unsupported-content message; open the submodule repository to compare its files.
-- Missing saved commits, externally deleted files, and Git failures produce an error message so you can reselect an endpoint or refresh.
-- Native Source Control Graph commit context menus still require proposed API. This release uses the Command Palette for endpoint selection. See the [architecture notes](docs/architecture.md) for API research and design decisions.
-
-## Development
-
-The project uses TypeScript, Git CLI, and stable VS Code extension APIs. Source builds require Node.js 22 or later because packaging uses vsce 4; installing the packaged extension only requires VS Code and Git. GitLens and third-party Git Graph extensions are not required. Debug configurations and build tasks are in `.vscode`. See [docs/architecture.md](docs/architecture.md) for implementation details.
+The package is generated as `yadif.vsix` in the project root. Packaging derives its build identity from Git HEAD: the required VSIX version is `0.0.0+git.<12-character hash>`, with `.dirty` appended for uncommitted changes. Source manifests retain the fixed `0.0.0` placeholder; packaging never rewrites them or creates commits or tags. This metadata identifies builds and does not provide a sequential upgrade number. Install this VSIX yourself to update an existing installation. Press **F5** to debug; the launch configuration already enables `yadif.yadif` proposed APIs. Real-host testing uses an isolated Windows desktop and separate profiles with the same flag. The bundled Git status SVGs come from VS Code 1.146.0 under the [Microsoft MIT license](resources/git-status/LICENSE.txt). See [architecture](docs/architecture.md) and the separate [verification record](docs/acceptance.md).

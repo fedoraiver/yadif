@@ -68,7 +68,7 @@ export async function createValidationFixture(runDirectory: string): Promise<Val
     settings: {
       'yadif.autoRefresh': false,
       'yadif.persistComparison': true,
-      'yadif.layout': 'tree',
+      'scm.defaultViewMode': 'tree',
       'git.autorefresh': false,
       'git.enableSmartCommit': false,
       'extensions.ignoreRecommendations': true,

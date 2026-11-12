@@ -15,6 +15,10 @@ export function isSelection(value: unknown): value is ComparisonSelection {
   return isEndpoint(selection.base) && isEndpoint(selection.target);
 }
 
+export function initialSelection(saved: unknown, persist: boolean): ComparisonSelection {
+  return persist && isSelection(saved) ? saved : { base: head(), target: workingTree() };
+}
+
 export function defaultTarget(setting: string): Endpoint {
   return setting === 'HEAD' ? head() : setting === 'index' ? index() : workingTree();
 }

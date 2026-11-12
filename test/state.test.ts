@@ -1,9 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { defaultTarget, isEndpoint, isSelection, selectEndpoint, swapSelection } from '../src/comparison/comparisonState';
+import { defaultTarget, initialSelection, isEndpoint, isSelection, selectEndpoint, swapSelection } from '../src/comparison/comparisonState';
 import { ComparisonSelection, Endpoint, head, index, workingTree } from '../src/comparison/types';
 
 const commit: Endpoint = { kind: 'revision', ref: 'abc123', label: 'abc123 · initial commit' };
+
+test('new repositories use HEAD to Working Tree and valid saved endpoints take precedence', () => {
+  const expected = { base: head(), target: workingTree() };
+  for (const saved of [undefined, null, {}, { base: commit }]) {
+    assert.deepEqual(initialSelection(saved, true), expected);
+  }
+  const saved = { base: workingTree(), target: commit };
+  assert.deepEqual(initialSelection(saved, true), saved);
+  assert.deepEqual(initialSelection(saved, false), expected);
+});
 
 test('persisted endpoint validation accepts supported states and rejects corrupt records', () => {
   for (const endpoint of [commit, head(), index(), workingTree()]) {

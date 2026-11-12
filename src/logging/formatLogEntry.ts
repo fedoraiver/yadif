@@ -75,6 +75,23 @@ export function formatLogEntry(entry: LogEntry): string[] {
       return output(`[Extension] Activated yadif; Output channel: ${text(data.outputChannel)}`,
         list(data.repositories).map(root => `  Repository: ${text(root)}`));
     case 'extension.activation.failed': return failed('Extension', 'Activation failed');
+    case 'scm.registered': return output(`[SCM] ${root} | Registered ${text(data.label)}; commit input hidden${data.parentRoot ? `; parent: ${text(data.parentRoot)}` : ''}`);
+    case 'scm.parent.unavailable': return failed('SCM', 'Git parent association unavailable');
+    case 'scm.parent.waiting': return output(`[SCM] ${root} | Waiting for the original Git repository`);
+    case 'scm.disposed': return output(`[SCM] ${root} | Removed comparison provider`);
+    case 'scm.failed': return failed('SCM', 'Could not update comparison provider');
+    case 'scm.updated':
+      return output(`[SCM] ${root} | ${data.loading ? 'Comparing' : data.error ? `Comparison failed: ${text(data.error)}` : `${list(data.changes).length} visible files`}${data.filter ? `; filter: ${quoted(data.filter)}` : ''}`,
+        [...endpoints(data), ...changes(data.changes)]);
+    case 'graph.endpoint.selected': return output(`[Graph] ${root} | Set ${text(data.side)}: ${endpoint(data.endpoint, true)}`);
+    case 'graph.history.ready':
+      return output(`[Graph] ${root} | Connected to the original Git history`, [
+        `  Current: ${text(fields(data.parentRef).name || fields(data.parentRef).id || 'Pending')}${fields(data.parentRef).revision ? ` (${text(fields(data.parentRef).revision)})` : ''}`,
+      ]);
+    case 'graph.history.loaded': return output(`[Graph] ${root} | Read ${text(data.count)} history items`, list(data.refs).map(ref => `  Reference: ${text(ref)}`));
+    case 'graph.history.pending': return output(`[Graph] ${root} | Waiting for the original Git history`);
+    case 'graph.history.canceled': return output(`[Graph] ${root} | History query canceled`);
+    case 'graph.history.failed': return failed('Graph', 'History query failed');
     case 'repository.gitApi.connected': return output(`[Repository] Connected to the built-in Git API: ${text(data.gitPath)}`);
     case 'repository.gitApi.unavailable': return failed('Repository', 'Built-in Git API unavailable');
     case 'repository.discovery.started':
@@ -85,9 +102,10 @@ export function formatLogEntry(entry: LogEntry): string[] {
         ...list(data.roots).map(root => `  Repository: ${text(root)}`),
         ...list(data.errors).map(error => `  Error: ${text(error)}`),
       ]);
+    case 'state.initialized':
     case 'state.restored': {
       const selection = fields(data.selection);
-      return output(`[State] Restored comparison for ${root}`, endpoints(selection));
+      return output(`[State] ${entry.event === 'state.restored' ? 'Restored' : 'Initialized'} comparison for ${root}`, endpoints(selection));
     }
     case 'state.saved': return output('[State] Saved comparisons', list(data.roots).map(root => `  Repository: ${text(root)}`));
     case 'state.save.failed': return failed('State', 'Could not save comparisons');
@@ -111,6 +129,7 @@ export function formatLogEntry(entry: LogEntry): string[] {
     case 'diff.open':
       return output(`[Diff] ${root} | Opening ${text(fields(data.change).path)}`, changes([data.change]));
     case 'diff.opened': return output(`[Diff] ${root} | Opened ${text(data.path)}`);
+    case 'diff.reused': return output(`[Diff] ${root} | Reused ${text(data.path)}`);
     case 'multidiff.open': return output(`[Multi Diff] ${root} | Opening ${text(data.count)} changed files`, changes(data.changes));
     case 'multidiff.opened': return output(`[Multi Diff] ${root} | Opened ${text(data.count)} changed files`);
     case 'content.read.started':

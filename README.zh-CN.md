@@ -2,103 +2,111 @@
 
 # yadif
 
-轻量级 VS Code Git 快照比较扩展。选择两个提交、分支、Tag、HEAD、暂存区（Index）或工作区（Working Tree），在 VS Code 自带的 **Source Control** 侧边栏中浏览变更，点击文件打开原生 Diff Editor。
+在 VS Code 原生 Source Control 界面中比较 Git 快照。端点可以是提交、分支、Tag、HEAD、Index 或 Working Tree；单文件使用原生 Diff Editor，Open All Changes 使用原生 Multi Diff。
 
-比较语义是 `git diff A B`：左侧为 Base，右侧为 Target。工作区比较包含已跟踪文件的暂存、未暂存修改，并按配置加入未跟踪文件。扩展只读取仓库与磁盘文件。
+比较语义为 `git diff A B`：Base 在左，Target 在右。Working Tree 包含已跟踪文件的暂存、未暂存修改，并按配置加入未跟踪文件。比较引擎只读取仓库与磁盘文件。
 
-## 安装与调试
+## 安装实验版 VSIX
 
-安装 VSIX 需要 **VS Code 1.95 或更高版本**，并能在命令行运行 Git。从源码构建还需要 **Node.js 22 或更高版本**，以运行 VSIX 打包工具 vsce 4。
+构建以 Git 提交 hash 标识，以 **VS Code 1.146.0** 为兼容基线，需要 Git。它使用实验性 SCM API，以个人 VSIX 分发。[官方 Proposed API 说明](https://code.visualstudio.com/api/advanced-topics/using-proposed-api)建议使用 Insiders 开发提案接口；本安装包需要显式启用接口，不作为普通 Marketplace 版本发布。
 
-安装已打包版本：
+1. 在扩展面板选择 **… → Install from VSIX…**，安装 `yadif.vsix`。
+2. 完全退出所有 VS Code 窗口，再用所需参数打开仓库：
 
-1. 在 VS Code 扩展面板选择 **… → Install from VSIX…**。
-2. 选择 `yadif-0.1.1.vsix`。
-3. 打开 Git 仓库，从命令面板运行 `yadif: Select Base`。
+   ```powershell
+   code --enable-proposed-api=yadif.yadif "C:\path\to\repository"
+   ```
 
-从源码构建：
+若希望以后默认启用，运行 **Preferences: Configure Runtime Arguments（首选项：配置运行时参数）**，在现有 `argv.json` 对象中加入 `"enable-proposed-api": ["yadif.yadif"]`，保存后完全退出 VS Code，再正常启动。仅重载窗口无法补加缺少的启动参数。未启用实验接口时，扩展会给出配置方法。yadif 不修改全局设置，也不会在业务仓库中创建配置文件。
+
+## 使用原生 Source Control
+
+新仓库默认比较 **HEAD → Working Tree**；开启持久化时恢复已有端点。
+
+```text
+Repositories
+└── demo
+    └── Yadif Tool  HEAD → Working Tree
+Changes
+└── Changes (N)
+    └── 变更文件
+Graph
+└── demo 的原生 Git 历史
+```
+
+选择 **demo** 显示原 Git 变更；选择 **Yadif Tool** 在同一个内置 Changes 视图显示比较结果。Yadif Tool 自动关联对应原 Git 仓库，在仓库列表中显示为其子行；已有 worktree 子项沿用原生顺序。多仓库分别使用 `Yadif Tool · 仓库标识` 名称。
+
+工具仓库行显示 **HEAD → Working Tree** 等比较摘要，悬停提示保留端点标签与解析后的完整提交 SHA。点击摘要，先选择 Base 或 Target，再选择端点。摘要使用原生文字样式，颜色由 VS Code 当前主题决定。右键工具仓库也可选择 **Select Base** 或 **Select Target**。支持按提交信息或 SHA 搜索、选择分支与 Tag，以及直接输入引用。
+
+在原生 Graph 中右键一个真实提交，选择 **Set as Yadif Base** 或 **Set as Yadif Target**。命令更新对应 Git 仓库的比较，并保留另一端点。多选和 incoming/outgoing 等虚拟节点不能用作端点。
+
+Graph 自动选中 **Yadif Tool** 时，现在会通过转发桥接显示对应 Git 仓库的历史。查询、引用与历史变化事件均来自原 Git 提供者，无需手动固定也能看到提交。Tool 仍有自己的原生提供者身份，因此在 Git 与 Tool 间切换时，Graph 的筛选、滚动或选择状态可能变化。若希望 Graph 始终使用原提供者身份，可在每个窗口会话的原生状态栏仓库选择器中明确选择 demo；这是可选固定，重载后需要重新选择。
+
+点击比较文件打开 Diff。重复点击同一比较文件会复用已打开的 Diff 标签，标签标题仅显示文件名。重命名左侧使用旧路径，右侧使用新路径；新增、删除的缺失侧为空。状态包括 `M` 修改、`A` 新增、`D` 删除、`R` 重命名、`C` 复制（Git 检测到时）、`U` 未跟踪、`T` 类型变化与 `!` 冲突。
+
+刷新同一比较时，上次成功的文件列表、数量和装饰会保留到新结果就绪。未变化的文件行保持身份，标题保持 `Changes`，沿用现有原生进度显示。刷新失败时保留上次结果，并将分组标记为 `Changes (Comparison failed)`；首次加载失败则没有文件列表。切换比较端点或清除比较会移除旧结果。
+
+Changes 使用原生 Git 状态字母和主题色，保留通常的文件类型图标。关闭 `git.decorations.enabled` 时改用 Git 的 light/dark SVG 状态图标。比较装饰与原 Git Changes、Explorer 隔离；Git 状态旁的 `1` 等工作文件诊断数量不复制到历史比较行。
+
+提供者菜单、Changes 菜单、文件右键菜单及命令面板提供以下操作：
+
+| 操作 | 用途 |
+| --- | --- |
+| Edit Comparison Endpoints | 从工具行摘要选择 Base 或 Target |
+| Select Base / Select Target | 直接编辑比较端点 |
+| Compare with Working Tree / Compare with HEAD | 快速选择 Target |
+| Swap Sides / Refresh | 交换方向或重新计算 |
+| Clear Comparison | 清除比较及保存端点；重新打开时使用 HEAD → Working Tree |
+| Open All Changes | 打开原生 Multi Diff |
+| Filter Files | 按路径或状态过滤比较文件 |
+| Toggle Tree / List | 选择原生 View as Tree / View as List |
+| Open Working File | 打开通常的工作区文件 |
+| Show Output | 打开 yadif 日志通道 |
+
+命令使用所操作的 SCM 提供者或文件资源，缺少上下文时提示选择仓库。Git worktree 独立保存比较。Yadif Tool 隐藏提交输入框，不提供提交、暂存或丢弃操作。
+
+## Output 日志
+
+打开 **View → Output（查看 → 输出）**，选择 **yadif**，或运行 **yadif: Show Output**。扩展激活时创建日志通道。
+
+易读英文日志保留仓库路径、端点标签与完整 SHA、文件状态、重命名路径、命令结果和读取字节数。时间戳与级别由 VS Code 提供；有耗时的摘要行以 `[123ms]` 结尾，也支持 `[0ms]`。路径中的控制字符会转义；不记录文件正文或虚拟 URI 中的 JSON 查询。内部结构化历史最多保留 1,000 条诊断事件。
+
+运行 **Developer: Set Log Level... → yadif → Debug / Trace** 可查看更详细的 Git 查询和读取信息。
+
+## 设置
+
+| 设置 | 含义 |
+| --- | --- |
+| `yadif.includeUntracked` | 加入未跟踪且未被忽略的文件，默认 `true` |
+| `yadif.detectRenames` | 让 Git 检测重命名，默认 `true` |
+| `yadif.autoRefresh` | 文件或 Git 状态变化后防抖刷新，默认 `true` |
+| `yadif.defaultTarget` | 清除后手动创建比较时使用的 Target：`workingTree`、`HEAD` 或 `index` |
+| `yadif.persistComparison` | 恢复各仓库端点，默认 `true` |
+| `yadif.maxFileSizeMB` | 虚拟快照按需读取大小上限，默认 10 MiB |
+| `scm.defaultViewMode` | 原生 `tree` 或 `list` 初始偏好；当前视图使用原生展示操作切换 |
+
+布局沿用 Changes 原生 Tree/List 模式，与其他 SCM 提供者共享。不再提供独立的 yadif 布局设置；已有配置中的过时 `yadif.layout` 条目可以删除。
+
+## 编辑行为与边界
+
+- Base 始终通过只读虚拟快照打开，包括 Working Tree Base。存在的 Working Tree Target 打开真实可编辑工作文件，普通编辑及 Save 会更新该文件；Index、提交和缺失 Target 侧保持只读。Multi Diff 使用同一规则。
+- 比较文件列表读取磁盘状态；可编辑 Working Tree Target 使用原生文档，可以显示未保存的缓冲区。保存后再刷新文件列表。
+- 文件列表不预加载正文。虚拟快照读取受 `yadif.maxFileSizeMB` 限制，可编辑 Working Tree Target 使用 VS Code 原生文件及大文件处理。
+- 二进制保持原始字节。非 UTF-8 文本可使用 **Reopen with Encoding**。
+- Git LFS 显示存储的指针，不获取对象；Submodule Gitlink 需打开对应子仓库。
+- 引用失效以及 Git、文件读取失败时会提示重新选择或刷新。
+- 实验性 SCM API 可能变化；类型与提案声明固定为 1.146.0。
+- 自动定位通过只读适配器接入 1.146.0 的内置 Git 实现。此内部集成变化时，yadif 会提示兼容性问题并延后显示工具，不将其放在错误仓库下。升级 VS Code 后需要重新检查兼容性。
+- 为保留仓库行名称 Yadif Tool，提供者不设置 `rootUri`。原生 Tree 视图因此可能包含文件系统上层目录；若不希望出现这些分组，可选择原生 List 视图。
+
+## 开发
+
+源码构建需要 Node.js 22 或以上以运行 vsce 4，无需 GitLens 或第三方 Git Graph。
 
 ```sh
 npm install
-npm run compile
 npm test
 npm run package
 ```
 
-生成的安装包位于项目根目录。使用源码调试时，在 VS Code 打开本项目，完成 `npm install` 后按 **F5** 启动 Extension Development Host；在新窗口中打开用于比较的 Git 仓库。
-
-## 使用
-
-1. 运行 `yadif: Select Base`，在 QuickPick 中选择提交、分支、Tag、HEAD、Index 或 Working Tree。可以按提交信息、短 SHA、分支名筛选，也可以直接输入完整或缩写 SHA。
-2. 运行 `yadif: Select Target` 选择右侧端点；首次选择 Base 时使用配置的默认 Target。
-3. 打开 Source Control 中的 yadif 比较视图。仓库节点下显示 Base、Target 和变更文件。
-4. 点击文件查看比较；文件右键菜单可定位工作区文件。
-
-`Compare with Working Tree` 和 `Compare with HEAD` 可快速切换 Target。`Swap Sides` 交换左右方向，`Refresh` 重新计算，`Clear Comparison` 清除所选仓库的比较及其保存状态。
-
-变更包含 `M` 修改、`A` 新增、`D` 删除、`R` 重命名、`C` 复制（Git 检测到时）、`U` 未跟踪。重命名比较使用旧路径作为左侧、新路径作为右侧。新增和删除的缺失侧为空。
-
-视图标题栏提供刷新、交换、清除操作；更多操作可从命令面板或视图菜单执行：
-
-| 操作 | 用途 |
-| --- | --- |
-| Select Base / Select Target | 选择比较端点 |
-| Compare with Working Tree / Compare with HEAD | 快速选择 Target |
-| Swap Sides | 交换 Base 和 Target |
-| Refresh | 重新读取 Git 状态和磁盘内容 |
-| Clear Comparison | 清除比较 |
-| Open All Changes | 在原生多文件 Changes Editor 中打开比较 |
-| Filter Files | 按文件路径筛选比较列表 |
-| Toggle Tree / List | 按文件夹组织或显示扁平文件列表 |
-| Show Output | 打开 yadif 日志通道 |
-
-在多仓库 Workspace 中，每个仓库独立保存端点和比较结果。命令会使用所操作的仓库节点，或要求选择仓库；完整仓库路径用于区分同名仓库。Git worktree 也作为独立仓库处理。
-
-## Output 日志
-
-打开 **View → Output（查看 → 输出）**，在通道下拉列表中选择 **yadif**，或从命令面板运行 **yadif: Show Output**。扩展激活时会创建该日志通道。
-
-日志采用易读的英文消息，不再直接输出 JSON。时间戳与日志级别前缀由 VS Code 提供，消息正文不会重复添加。有耗时的摘要行以 `[123ms]` 这样的方括号耗时结尾；比较结果先显示摘要，再逐个文件显示明细。端点保留标签与完整提交 SHA，重命名文件显示新旧路径；路径中的控制字符会转义，避免生成误导性的日志行。
-
-日志包含读取字节数、Git 查询结果及错误详情，不记录文件正文。结构化事件仍保留在内部诊断历史与验证报告中。运行 **Developer: Set Log Level...**，选择 **yadif**，再选择 **Debug** 或 **Trace**，可查看更详细的 Git 查询和文件读取信息。
-
-## 设置
-
-在 VS Code 设置中搜索 `yadif`，或编辑用户设置：
-
-```json
-{
-  "yadif.includeUntracked": true,
-  "yadif.detectRenames": true,
-  "yadif.autoRefresh": true,
-  "yadif.defaultTarget": "workingTree",
-  "yadif.persistComparison": true,
-  "yadif.layout": "tree",
-  "yadif.maxFileSizeMB": 10
-}
-```
-
-| 设置 | 含义 |
-| --- | --- |
-| `includeUntracked` | 工作区比较加入未跟踪文件，遵循 Git 忽略规则 |
-| `detectRenames` | 让 Git 检测重命名；大型比较可关闭以减少计算 |
-| `autoRefresh` | 文件或 Git 状态变化后防抖刷新 |
-| `defaultTarget` | 首次比较的默认 Target：`workingTree`、`HEAD` 或 `index` |
-| `persistComparison` | 在 Workspace 状态中记住各仓库的比较端点 |
-| `layout` | `tree` 文件树或 `list` 扁平列表 |
-| `maxFileSizeMB` | 单文件按需读取上限，默认 10 MiB |
-
-## 只读行为与边界
-
-- 比较视图不提供 Stage、Unstage、Discard 或提交操作。历史版本、Index 和 Working Tree 的比较内容均通过只读虚拟文件打开；定位工作区文件会打开通常的工作文件。
-- Working Tree 取磁盘内容。编辑器中尚未保存的修改不参与比较，请先保存再刷新。
-- 文件列表计算不预先加载文件全文。文件打开时才读取内容；超出配置大小的文件会显示明确提示。
-- 二进制内容保持原始字节，由 VS Code 决定可用的查看方式，不强行转换为 UTF-8。非 UTF-8 文本可使用编辑器状态栏的 **Reopen with Encoding** 选择实际编码。
-- Git LFS 文件显示 Git 对象中的指针内容，扩展不会自动获取 LFS 对象。
-- Submodule 的 Gitlink 不是普通文件内容；遇到此类条目会提示不支持，需打开相应子仓库比较。
-- 已保存的提交失效、文件被外部删除或 Git 命令失败时，会给出错误提示并要求重新选择或刷新。
-- 原生 Source Control Graph 的 Commit 右键菜单仍需 proposed API，当前版本使用命令面板完成选择。公开 API 调研与取舍见 [架构说明](docs/architecture.zh-CN.md)。
-
-## 开发
-
-项目使用 TypeScript、Git CLI 与 VS Code 稳定扩展 API。源码构建使用 vsce 4 打包，需要 Node.js 22 或更高版本；安装打包后的扩展仅需 VS Code 和 Git。无需安装 GitLens 或第三方 Git Graph。调试配置和构建任务位于 `.vscode` 目录。实现说明见 [docs/architecture.zh-CN.md](docs/architecture.zh-CN.md)。
+安装包以 `yadif.vsix` 文件名生成于项目根目录。打包时从 Git HEAD 生成构建标识：VSIX 必填的内部版本为 `0.0.0+git.<12位 hash>`，含未提交改动时追加 `.dirty`。源码清单只保留固定的 `0.0.0` 占位；打包不回写清单，也不创建提交或 Tag。该元数据用于识别构建，不提供递增升级序号。更新已有安装时，请自行安装该 VSIX。按 **F5** 调试时，启动配置已启用 `yadif.yadif` 实验接口。真实宿主测试使用 Windows 隔离桌面、独立配置目录与相同参数。随包的 Git 状态 SVG 来自 VS Code 1.146.0，遵循 [Microsoft MIT 授权](resources/git-status/LICENSE.txt)。实现说明见[架构文档](docs/architecture.zh-CN.md)，验证结果见[独立验收记录](docs/acceptance.zh-CN.md)。

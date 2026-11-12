@@ -1,11 +1,11 @@
 {
   "name": "yadif",
   "displayName": "yadif",
-  "description": "Read-only Git snapshot comparisons in the native Source Control sidebar.",
-  "version": "0.1.1",
+  "description": "Compare Git snapshots and edit Working Tree targets in native Source Control.",
+  "version": "0.0.0",
   "publisher": "yadif",
   "license": "MIT",
-  "engines": { "vscode": "^1.95.0" },
+  "engines": { "vscode": "^1.146.0" },
   "categories": ["SCM Providers"],
   "keywords": ["git", "diff", "compare", "commit", "source control"],
   "main": "./out/src/extension.js",
@@ -18,8 +18,9 @@
   "contributes": {
     "commands": [
       { "command": "yadif.showOutput", "title": "Show Output", "category": "yadif", "icon": "$(output)" },
-      { "command": "yadif.selectBase", "title": "Select Base", "category": "yadif", "icon": "$(git-commit)" },
-      { "command": "yadif.selectTarget", "title": "Select Target", "category": "yadif", "icon": "$(git-compare)" },
+      { "command": "yadif.selectBase", "title": "Select Base", "category": "yadif", "icon": "$(edit)" },
+      { "command": "yadif.selectTarget", "title": "Select Target", "category": "yadif", "icon": "$(edit)" },
+      { "command": "yadif.editEndpoints", "title": "Edit Comparison Endpoints", "category": "yadif" },
       { "command": "yadif.compareWorkingTree", "title": "Compare with Working Tree", "category": "yadif" },
       { "command": "yadif.compareHead", "title": "Compare with HEAD", "category": "yadif" },
       { "command": "yadif.swap", "title": "Swap Sides", "category": "yadif", "icon": "$(arrow-swap)" },
@@ -29,37 +30,54 @@
       { "command": "yadif.filter", "title": "Filter Files", "category": "yadif", "icon": "$(filter)" },
       { "command": "yadif.toggleLayout", "title": "Toggle Tree / List", "category": "yadif", "icon": "$(list-tree)" },
       { "command": "yadif.openDiff", "title": "Open Diff", "category": "yadif", "icon": "$(diff)" },
-      { "command": "yadif.openFile", "title": "Open Working File", "category": "yadif", "icon": "$(go-to-file)" }
+      { "command": "yadif.openFile", "title": "Open Working File", "category": "yadif", "icon": "$(go-to-file)" },
+      { "command": "yadif.setBaseFromGraph", "title": "Set as Yadif Base", "category": "yadif" },
+      { "command": "yadif.setTargetFromGraph", "title": "Set as Yadif Target", "category": "yadif" }
     ],
-    "views": {
-      "scm": [{ "id": "yadif.comparison", "name": "yadif · Git Comparison", "icon": "$(git-compare)", "visibility": "visible" }]
-    },
-    "viewsWelcome": [{ "view": "yadif.comparison", "contents": "Open a folder containing a Git repository to compare snapshots.\n[Refresh Repositories](command:yadif.refresh)" }],
     "menus": {
       "commandPalette": [
         { "command": "yadif.openDiff", "when": "false" },
-        { "command": "yadif.openFile", "when": "false" }
+        { "command": "yadif.openFile", "when": "false" },
+        { "command": "yadif.setBaseFromGraph", "when": "false" },
+        { "command": "yadif.setTargetFromGraph", "when": "false" }
       ],
-      "view/title": [
-        { "command": "yadif.refresh", "when": "view == yadif.comparison", "group": "navigation@1" },
-        { "command": "yadif.swap", "when": "view == yadif.comparison", "group": "navigation@2" },
-        { "command": "yadif.clear", "when": "view == yadif.comparison", "group": "navigation@3" },
-        { "command": "yadif.selectBase", "when": "view == yadif.comparison", "group": "comparison@1" },
-        { "command": "yadif.selectTarget", "when": "view == yadif.comparison", "group": "comparison@2" },
-        { "command": "yadif.openAll", "when": "view == yadif.comparison", "group": "comparison@3" },
-        { "command": "yadif.filter", "when": "view == yadif.comparison", "group": "display@1" },
-        { "command": "yadif.toggleLayout", "when": "view == yadif.comparison", "group": "display@2" },
-        { "command": "yadif.showOutput", "when": "view == yadif.comparison", "group": "diagnostics@1" }
+      "scm/title": [
+        { "command": "yadif.refresh", "when": "scmProvider == yadif", "group": "navigation@1" },
+        { "command": "yadif.swap", "when": "scmProvider == yadif", "group": "navigation@2" },
+        { "command": "yadif.clear", "when": "scmProvider == yadif", "group": "comparison@3" },
+        { "command": "yadif.selectBase", "when": "scmProvider == yadif", "group": "comparison@1" },
+        { "command": "yadif.selectTarget", "when": "scmProvider == yadif", "group": "comparison@2" },
+        { "command": "yadif.compareWorkingTree", "when": "scmProvider == yadif", "group": "comparison@4" },
+        { "command": "yadif.compareHead", "when": "scmProvider == yadif", "group": "comparison@5" },
+        { "command": "yadif.openAll", "when": "scmProvider == yadif", "group": "comparison@6" },
+        { "command": "yadif.filter", "when": "scmProvider == yadif", "group": "display@1" },
+        { "command": "yadif.toggleLayout", "when": "scmProvider == yadif", "group": "display@2" },
+        { "command": "yadif.showOutput", "when": "scmProvider == yadif", "group": "diagnostics@1" }
       ],
-      "view/item/context": [
-        { "command": "yadif.selectBase", "when": "view == yadif.comparison && viewItem == yadifRepository", "group": "comparison@1" },
-        { "command": "yadif.selectTarget", "when": "view == yadif.comparison && viewItem == yadifRepository", "group": "comparison@2" },
-        { "command": "yadif.compareWorkingTree", "when": "view == yadif.comparison && viewItem == yadifRepository", "group": "comparison@3" },
-        { "command": "yadif.compareHead", "when": "view == yadif.comparison && viewItem == yadifRepository", "group": "comparison@4" },
-        { "command": "yadif.swap", "when": "view == yadif.comparison && viewItem == yadifRepository", "group": "comparison@5" },
-        { "command": "yadif.clear", "when": "view == yadif.comparison && viewItem == yadifRepository", "group": "comparison@6" },
-        { "command": "yadif.openAll", "when": "view == yadif.comparison && viewItem == yadifChanges", "group": "inline@1" },
-        { "command": "yadif.openFile", "when": "view == yadif.comparison && viewItem == yadifFile", "group": "inline@1" }
+      "scm/sourceControl": [
+        { "command": "yadif.refresh", "when": "scmProvider == yadif", "group": "navigation@1" },
+        { "command": "yadif.swap", "when": "scmProvider == yadif", "group": "navigation@2" },
+        { "command": "yadif.clear", "when": "scmProvider == yadif", "group": "comparison@3" },
+        { "command": "yadif.selectBase", "when": "scmProvider == yadif", "group": "comparison@1" },
+        { "command": "yadif.selectTarget", "when": "scmProvider == yadif", "group": "comparison@2" },
+        { "command": "yadif.compareWorkingTree", "when": "scmProvider == yadif", "group": "comparison@4" },
+        { "command": "yadif.compareHead", "when": "scmProvider == yadif", "group": "comparison@5" },
+        { "command": "yadif.openAll", "when": "scmProvider == yadif", "group": "comparison@6" },
+        { "command": "yadif.filter", "when": "scmProvider == yadif", "group": "display@1" },
+        { "command": "yadif.toggleLayout", "when": "scmProvider == yadif", "group": "display@2" },
+        { "command": "yadif.showOutput", "when": "scmProvider == yadif", "group": "diagnostics@1" }
+      ],
+      "scm/resourceGroup/context": [
+        { "command": "yadif.openAll", "when": "scmProvider == yadif", "group": "inline@1" },
+        { "command": "yadif.filter", "when": "scmProvider == yadif", "group": "comparison@1" }
+      ],
+      "scm/resourceState/context": [
+        { "command": "yadif.openDiff", "when": "scmProvider == yadif", "group": "comparison@1" },
+        { "command": "yadif.openFile", "when": "scmProvider == yadif", "group": "inline@1" }
+      ],
+      "scm/historyItem/context": [
+        { "command": "yadif.setBaseFromGraph", "when": "(scmProvider == git || scmProvider == yadif) && !listMultiSelection", "group": "yadif@1" },
+        { "command": "yadif.setTargetFromGraph", "when": "(scmProvider == git || scmProvider == yadif) && !listMultiSelection", "group": "yadif@2" }
       ]
     },
     "configuration": {
@@ -68,10 +86,9 @@
         "yadif.includeUntracked": { "type": "boolean", "default": true, "description": "Include untracked, non-ignored files in Working Tree comparisons." },
         "yadif.detectRenames": { "type": "boolean", "default": true, "description": "Ask Git to detect renamed files." },
         "yadif.autoRefresh": { "type": "boolean", "default": true, "description": "Refresh live comparisons after debounced repository changes." },
-        "yadif.defaultTarget": { "type": "string", "enum": ["workingTree", "HEAD", "index"], "default": "workingTree", "description": "Initial target after selecting a base." },
+        "yadif.defaultTarget": { "type": "string", "enum": ["workingTree", "HEAD", "index"], "default": "workingTree", "description": "Target when selecting a base after clearing a comparison. New repositories use HEAD to Working Tree." },
         "yadif.persistComparison": { "type": "boolean", "default": true, "description": "Restore each repository's comparison when the workspace reopens." },
-        "yadif.layout": { "type": "string", "enum": ["tree", "list"], "default": "tree", "description": "Display changed files in folders or as a flat list." },
-        "yadif.maxFileSizeMB": { "type": "number", "default": 10, "minimum": 1, "maximum": 100, "description": "Maximum file size in MiB to load on demand into a diff." }
+        "yadif.maxFileSizeMB": { "type": "number", "default": 10, "minimum": 1, "maximum": 100, "description": "Maximum virtual snapshot size in MiB to load on demand. Editable Working Tree targets use the native editor's file handling." }
       }
     }
   },
@@ -81,16 +98,17 @@
     "watch": "tsc -watch -p .",
     "test": "npm run compile && node --test out/test/*.test.js",
     "test:extension": "npm run compile && node out/test/runExtensionTests.js",
-    "package": "vsce package --no-dependencies --allow-missing-repository --no-rewrite-relative-links"
+    "package": "node scripts/package.cjs"
   },
   "devDependencies": {
     "@types/node": "^20.19.0",
-    "@types/vscode": "1.95.0",
+    "@types/vscode": "1.146.0",
     "@vscode/test-electron": "^3.1.0",
     "@vscode/vsce": "4.1.0",
     "typescript": "~5.9.3"
   },
   "overrides": {
     "@vscode/vsce": { "minimatch": "^11.0.8" }
-  }
+  },
+  "enabledApiProposals": ["contribSourceControlHistoryItemMenu", "scmProviderOptions", "scmHistoryProvider"]
 }

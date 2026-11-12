@@ -91,10 +91,11 @@ async function main(): Promise<void> {
   await writeFile(fixturePath, JSON.stringify(fixture, null, 2));
   const environment: NodeJS.ProcessEnv = { ...process.env, YADIF_VALIDATION_FIXTURE: fixturePath, YADIF_VALIDATION_RESULT_PATH: resultPath };
   delete environment.ELECTRON_RUN_AS_NODE;
-  const executable = process.env.VSCODE_EXECUTABLE_PATH || await downloadAndUnzipVSCode(process.env.VSCODE_VERSION || 'stable');
+  const executable = process.env.VSCODE_EXECUTABLE_PATH || await downloadAndUnzipVSCode(process.env.VSCODE_VERSION || '1.146.0');
   const extensionTestsPath = path.join(__dirname, 'extension', 'index.js');
   const launchArgs = [fixture.workspace, '--new-window', '--disable-gpu', '--disable-workspace-trust',
     '--skip-welcome', '--skip-release-notes', '--skip-add-to-recently-opened', '--disable-updates', '--disable-telemetry',
+    '--enable-proposed-api=yadif.yadif',
     '--log', 'trace', '--user-data-dir', path.join(runDirectory, 'user-data'),
     '--extensions-dir', path.join(runDirectory, 'extensions'), '--logsPath', logsPath];
   await writeFile(path.join(latestDirectory, 'run.json'), JSON.stringify({ runDirectory, resultPath, logsPath, fixturePath, executable }, null, 2));

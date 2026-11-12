@@ -1,84 +1,85 @@
 [English](architecture.md) | [简体中文](architecture.zh-CN.md)
 
-# yadif 架构与公开 API 调研
+# yadif 架构
 
-## 范围与比较语义
+## 比较引擎
 
-yadif 为 VS Code 1.95 及以上版本提供 Git 快照比较。Base 是左侧，Target 是右侧，语义对应 `git diff A B`，不计算 merge base，不进行 checkout、reset、暂存或提交。
+Base 为左端点，Target 为右端点，语义对应 `git diff A B`。端点包括提交、HEAD、分支、Tag、Index 和 Working Tree；引用使用前先解析为实际提交 ID。不计算 merge base，不执行 checkout、reset、暂存或提交。
 
-端点包括提交、HEAD、分支、Tag、Index 和 Working Tree。提交引用先验证并解析为确定的提交 ID。工作区采用磁盘上的文件内容，已跟踪文件包含暂存和未暂存修改；未跟踪文件另外通过 `git ls-files --others --exclude-standard -z` 发现。交换方向时文件状态和左右路径同时变化。
+Git CLI 使用参数化进程调用，不拼接 shell。状态及路径输出按 NUL 分隔解析，保留空格、Unicode、制表符等合法路径字符；重命名、复制保留两侧路径。Working Tree 读取磁盘，已跟踪文件包含暂存和未暂存修改；未跟踪文件另外通过 `git ls-files --others --exclude-standard -z` 查询，并遵守忽略规则。
 
-Git 查询使用 `child_process.spawn` 等参数化调用，在对应仓库根目录执行；不使用 shell 拼接。文件状态用 NUL 分隔解析，支持空格、中文、制表符等合法路径字符。重命名与复制保留源、目标两个路径。
+## 原生 SCM 提供者
 
-## Source Control 集成方案
+`scm.createSourceControl('yadif', label, undefined, undefined, false, parent)` 通过 `scmProviderOptions` 提案，为每个仓库创建关联到原 Git 提供者的独立工具提供者。各工具拥有自己的 `Changes` 资源组，不写入原 Git 提供者的资源组。原生 SCM 选择决定显示哪个提供者的 Changes。旧的 `yadif.comparison` Tree View 已移除。
 
-| 方案 | 原生集成 | 交互限制与维护成本 |
-| --- | --- | --- |
-| `scm.createSourceControl` + `SourceControlResourceGroup` | 原生 SCM 文件列表、状态装饰和树形 / 列表行为 | 会成为额外 SCM provider，带来输入框、提交相关语义及仓库选择项；公开 API 对组展开控制有限 |
-| 内置 `scm` 容器中的 `TreeDataProvider` | 同处 Source Control 侧边栏，使用原生 Tree View、文件图标和菜单 | 需要自行组织文件树、端点节点及状态说明；可精确控制初始展开和只读交互 |
+输入框隐藏且禁用，不贡献提交、暂存或丢弃操作。原生资源状态保留重命名提示、工作文件映射与 `yadif.openDiff` 命令。文件夹与列表使用原生 SCM 共享模式。`yadif.toggleLayout` 保留命令 ID 并调用原生 View as Tree/List 操作；`scm.defaultViewMode` 只是初始偏好。独立的 `yadif.layout` 配置项已移除。
 
-选用第二种方案：通过 `contributes.views.scm` 注册比较视图，用稳定 Tree View API 展示仓库、Base、Target、Changes 和文件。扩展无需提交输入框、额外 SCM provider 或 gutter 功能。原生 Git provider 的 Changes 和 Staged Changes 由 VS Code 原样管理。
+单仓库名称为 `Yadif Tool`；多仓库加入仓库标识，同名时使用路径区分。提供者不设置 `rootUri`，让仓库行使用该名称。Changes 原生 Tree 分组可能包含文件系统上层目录，可使用原生 List 视图避免此分组。
 
-相关公开文档：[SCM Provider Guide](https://code.visualstudio.com/api/extension-guides/scm-provider)、[Tree View API](https://code.visualstudio.com/api/extension-guides/tree-view)、[贡献点](https://code.visualstudio.com/api/references/contribution-points#contributes.views)、[VS Code API](https://code.visualstudio.com/api/references/vscode-api)。
+原生父子关联让各工具位于对应 Git 仓库下方，不依赖名称、路径或发现时间排序。仓库列表将工具显示为父仓库的子行。已有 worktree 子项沿用原生同级顺序。由于 Git 公开 Repository API 不暴露父 SourceControl，独立只读适配器读取内置 Git 未公开导出的 `model.repositories[].sourceControl`，校验提供者身份及规范仓库根路径。此内部依赖固定并验证于 VS Code 1.146.0，不是 Git 公开 API。
 
-## 原生 Graph 菜单的边界
+原 Git 提供者未就绪时等待注册；关联不可用或接口不兼容时明确诊断，不创建无关联的独立工具。原仓库关闭、重新打开时释放或重建工具关联，比较仍按根路径持久化。不修改 VS Code 安装文件、原生排序状态或 Git 资源组。
 
-已核查 VS Code 1.95.0 和调研时的官方主分支：`scm/historyItem/context` 都标记为 `contribSourceControlHistoryItemMenu` 提案。历史项类型 `SourceControlHistoryItem` 也仍在 proposed 声明中，不能作为稳定扩展的依赖。
+提供者的原生 `statusBarCommands` 显示 HEAD → Working Tree 等摘要，提示保留完整端点标签与解析后的 SHA。点击调用 `yadif.editEndpoints`，先选 Base 或 Target，再进入已有选择器。摘要更新不重建提供者，文字样式由原生主题决定。提供者、资源组和文件菜单提供已有操作，命令 ID 保持不变。
 
-因此当前不注册 Graph Commit 右键菜单，不读取其内部传参，也不启用 proposed API。命令面板和 QuickPick 提供完整的选择流程，支持搜索提交及直接输入 SHA。这是需求中约定的替代方案。
+可通过工具行摘要、仓库右键菜单或命令面板选择端点，不要求特定仓库布局设置，激活时也不再弹出相关配置提醒。扩展不修改全局设置或业务仓库配置文件。
 
-证据：[1.95.0 菜单定义](https://github.com/microsoft/vscode/blob/1.95.0/src/vs/workbench/services/actions/common/menusExtensionPoint.ts#L180-L185)、[主分支菜单定义](https://github.com/microsoft/vscode/blob/main/src/vs/workbench/services/actions/common/menusExtensionPoint.ts#L201-L206)、[SCM History proposed 类型](https://github.com/microsoft/vscode/blob/main/src/vscode-dts/vscode.proposed.scmHistoryProvider.d.ts)、[官方 Proposed API 说明](https://code.visualstudio.com/api/advanced-topics/using-proposed-api)。
+来源：[SCM Provider Guide](https://code.visualstudio.com/api/extension-guides/scm-provider)、[1.146.0 父关联提案](https://github.com/microsoft/vscode/blob/1.146.0/src/vscode-dts/vscode.proposed.scmProviderOptions.d.ts)、[原生父子定位](https://github.com/microsoft/vscode/blob/1.146.0/src/vs/workbench/contrib/scm/browser/scmRepositoriesViewPane.ts)及[内部 Git model 导出](https://github.com/microsoft/vscode/blob/1.146.0/extensions/git/src/api/extension.ts)。
 
-## 原生 Diff Editor 与只读内容
+## 与 Git 一致的 Changes 装饰
 
-单文件使用公开命令 `vscode.diff(leftUri, rightUri, title)`；Open All Changes 使用公开命令 `vscode.changes(title, resourceList)`。后者的列表条目为 `[labelUri, originalUri, modifiedUri]`，新增、删除允许相应侧为 `undefined`。无须调用 `_workbench.*` 内部命令。
+SCM 渲染器检测到资源的 `decorations.iconPath` 时会关闭文件装饰徽标。因此字母模式不设置 SCM 状态图标，统一通过 `FileDecorationProvider` 输出 `M/A/D/R/C/U/T/!` 与原生 Git 主题色。复制与重命名使用同一颜色；删除保留删除线，且不向文件夹传播装饰。文件名着色和文件类型图标由原生 SCM 控制。
 
-来源：[官方命令文档](https://code.visualstudio.com/api/references/commands)、[`vscode.changes` 参数校验实现](https://github.com/microsoft/vscode/blob/main/src/vs/workbench/api/common/extHostApiCommands.ts#L459-L480)、[1.95.0 的 API 命令实现](https://github.com/microsoft/vscode/blob/1.95.0/src/vs/workbench/api/common/extHostApiCommands.ts)。
+显示资源使用 `yadif-scm` scheme、真实绝对路径及查询中的稳定仓库 SHA-256 标识。装饰提供者仅响应当前映射中的完整显示 URI，历史状态不会覆盖工作文件的 Git 或 Explorer 装饰。这些 URI 用于标签和命令身份，不是另一套文件系统。命令仍保存真实 root/change 映射；虚拟快照使用只读 `yadif` scheme，存在的 Working Tree Target 使用实际 `file:` URI。工作文件的诊断计数不复制到比较行。
 
-文件内容由注册为只读的 `FileSystemProvider` 提供。相较于只返回字符串的 `TextDocumentContentProvider`，文件系统接口可以保留原始字节，让 VS Code 处理二进制识别和文本编码。Commit、Index、Working Tree 都使用只读虚拟 URI，比较操作不会通过 Diff Editor 写回真实文件。
+`git.decorations.enabled=true` 时提供字母、提示和 ThemeColor；关闭时停止文件装饰，通过资源的 `light`/`dark` 图标路径选择随包保存的 VS Code 1.146.0 状态 SVG。16 个资源保留上游原始字节及 [Microsoft MIT 授权](../resources/git-status/LICENSE.txt)。刷新、过滤、清除、配置变化和仓库移除时同步更新资源与装饰失效事件。装饰提供者在内置 Git 激活后注册。
 
-- Commit 内容通过 Git 对象读取，使用该侧的路径。
-- Index 内容从暂存区读取，不 checkout。
-- Working Tree 内容从磁盘按需读取，不使用未保存的编辑缓冲区。
-- 新增、删除的缺失侧提供空内容；重命名左右使用各自路径。
-- 读取前检查大小，上限由 `yadif.maxFileSizeMB` 控制，默认 10 MiB；历史内容使用有界缓存。
-- 二进制保留字节，由原生编辑器选择查看方式。非 UTF-8 文本可在原生编辑器重新选择编码。
-- Git LFS 指针按原样显示，不联网获取 LFS 对象；Submodule Gitlink 不冒充普通文件，给出明确提示。
+来源：[SCM 渲染器](https://github.com/microsoft/vscode/blob/1.146.0/src/vs/workbench/contrib/scm/browser/scmViewPane.ts)、[Git 资源样式](https://github.com/microsoft/vscode/blob/1.146.0/extensions/git/src/repository.ts)、[Git 装饰提供者](https://github.com/microsoft/vscode/blob/1.146.0/extensions/git/src/decorationProvider.ts)。
 
-接口文档：[FileSystemProvider](https://code.visualstudio.com/api/references/vscode-api#FileSystemProvider)、[registerFileSystemProvider](https://code.visualstudio.com/api/references/vscode-api#workspace.registerFileSystemProvider)。
+## Graph 历史与端点命令
 
-## 状态、性能与仓库发现
+Tool 通过 `scmHistoryProvider` 提案提供薄层 `GitHistoryBridge`，将查询、当前引用、文件变化及历史事件转发给对应原 Git 历史提供者，不另写历史计算引擎，也不改写 Graph 私有状态。挂接后主动发出一次当前引用事件，因为 VS Code 1.146.0 在赋值历史提供者时仅订阅未来事件。销毁时只移除桥接自己的监听器，不销毁借用的 Git 提供者；父提供者等待、替换及关闭沿用 Tool 生命周期处理。
 
-每个仓库有独立比较状态，根路径用于区分同名仓库和 linked worktree。VS Code 内置 Git 扩展的公开导出 API 可辅助发现仓库及监听状态变化；Git CLI 执行比较和对象读取。相关接口以 [内置 Git 扩展 API 声明](https://github.com/microsoft/vscode/blob/main/extensions/git/src/api/git.d.ts) 为依据，不读取私有字段。
+Graph Auto 在 Yadif Tool 活动时也能显示真实提交，无需为查看历史手动固定仓库。Tool 与 Git 仍是不同的原生提供者身份；Graph 按提供者保存状态，在两者间切换可能重置筛选、滚动或选择。若希望始终使用原 Git 身份，可在原生状态栏仓库选择器中为该窗口会话固定原仓库。可选固定及准确界面状态保持仍需人工验收。
 
-选择的 Base、Target 可写入 Workspace 状态，清除时同步移除。恢复时验证所选提交是否仍存在，失效则提示重新选择。文件列表只查询状态，不提前读取全部文件内容；自动刷新防抖，切换比较时取消或忽略过期异步结果。历史内容缓存有容量边界，工作区与暂存区的变化不会被永久缓存掩盖。
+`contribSourceControlHistoryItemMenu` 启用的 `scm/historyItem/context` 为 Git 或已注册 Tool 提供者显示 Set as Yadif Base/Target。只有传入对象恰好是当前注册的 Tool SourceControl 时，才归一化到实际父提供者；伪造的 Yadif 形状对象和文件资源上下文被拒绝。随后校验规范仓库、单个真实提交 SHA 及 Git 实际解析结果；拒绝多选与虚拟节点，保留另一端点并忽略过期操作。不为 Tool 增加 Git 提交、暂存、丢弃或 checkout 操作。
 
-树形 / 列表、文件过滤和排序作用于当前比较结果；每个仓库的操作保持明确归属。文件节点提供状态、相对路径、完整路径提示和定位工作区文件的入口。
+来源：[1.146.0 历史提案](https://github.com/microsoft/vscode/blob/1.146.0/src/vscode-dts/vscode.proposed.scmHistoryProvider.d.ts)、[历史提供者事件桥接](https://github.com/microsoft/vscode/blob/1.146.0/src/vs/workbench/api/common/extHostSCM.ts)、[原生 Graph 模型与提供者状态](https://github.com/microsoft/vscode/blob/1.146.0/src/vs/workbench/contrib/scm/browser/scmHistoryViewPane.ts)。
 
-## Output 日志与诊断
+## 实验版兼容性
 
-扩展激活时通过 `window.createOutputChannel('yadif', { log: true })` 创建名为 `yadif` 的原生 `LogOutputChannel`，命令 **yadif: Show Output** 用于打开该通道。日志级别使用 VS Code 原生控件选择 Info、Debug 或 Trace，无需新增扩展设置。
+个人安装包 `yadif.vsix` 使用 Git 提交 hash 标识构建，以 VS Code **1.146.0** 为基线。打包时从 Git 自动生成构建标识，不维护手动版本号。引擎声明从 `^1.146.0` 开始，稳定类型依赖和随仓库保存的提案声明固定为 **1.146.0**。启用 `scmProviderOptions`、`scmHistoryProvider`、`contribSourceControlHistoryItemMenu` 三项提案。自动父关联也依赖上述内部 Git 适配器，升级后需重新检查兼容性。
 
-内部结构化事件串联扩展激活、仓库发现、端点选择、比较结果、Git 查询、原生 Diff 命令和文件读取。纯函数 `formatLogEntry(entry): string[]` 将事件转换为原生通道中的易读英文日志行。时间戳与级别前缀由 VS Code 提供，正文不重复这些字段；有耗时的摘要行以 `[123ms]` 结尾，也支持 `[0ms]`。
+开发启动、隔离宿主测试与安装后使用均需要 `--enable-proposed-api=yadif.yadif`，或在 `argv.json` 加入等效的 `"enable-proposed-api": ["yadif.yadif"]`。仅安装 VSIX 不会启用提案；改变运行时参数后需完全退出 VS Code 并重启。缺少提案支持时明确提示配置方法，不恢复旧的独立视图。提案接口不稳定，[官方文档](https://code.visualstudio.com/api/advanced-topics/using-proposed-api)建议使用 Insiders 开发，并说明使用提案的扩展不应作为普通 Marketplace 扩展发布。
 
-比较摘要之后逐个文件显示明细，保留端点标签与完整 SHA、仓库路径、状态以及重命名的新旧路径。读取事件包含字节数，Git 查询事件包含结果与退出码，错误保留消息及可用的调用栈。控制字符会被转义，消息不会倾倒虚拟 URI 中的 JSON 查询参数，也不记录文件正文或环境变量。
+## 原生编辑器与可编辑 Working Tree Target
 
-日志器最多在内存中保留 1,000 条最近结构化记录，验证报告保留机器可读记录，可读的原生日志输出由 VS Code 管理。扩展内部的 `extension.exports` 服务对象将 manager、tree provider、content provider、logger 和 view 提供给 Extension Host 测试，这是诊断测试入口，不是新增的用户操作流程，也不承诺为公共 API。
+单文件使用公开的 `vscode.diff(leftUri, rightUri, title)`；Open All Changes 使用公开的 `vscode.changes(title, resourceList)`，列表项为 `[labelUri, originalUri, modifiedUri]`，新增、删除的缺失侧使用 `undefined`。来源：[官方命令文档](https://code.visualstudio.com/api/references/commands)、[1.146.0 命令适配实现](https://github.com/microsoft/vscode/blob/1.146.0/src/vs/workbench/api/common/extHostApiCommands.ts)。
 
-原生日志验证读取实际的 `yadif.log`，仅移除行首严格匹配的 VS Code 时间戳与级别前缀，再按顺序和准确的出现次数核对完整的格式化事件块，包括端点与逐文件明细。缺行、错序、内容变化或重复次数不符均会失败，不再将 Output 日志行解析为 JSON。比较事件可能输出多行，因此报告分别统计内部事件数与实际日志行数。
+Base 始终使用只读虚拟文件系统，包括 Working Tree Base。存在的 Working Tree Target 使用真实文件 URI 和原生可编辑文档，包含未保存编辑；只有用户普通编辑器 Save 才写入工作文件。提交、Index 及缺失 Target 侧保持只读；重命名使用两侧新旧路径。Multi Diff 遵循同一 URI 规则。构造和打开比较的命令不会写入仓库文件。
 
-真实宿主验证使用独立的用户数据目录、扩展目录和生成的测试工作区。本轮仅验证 Windows，使用独立隐藏桌面，不切换当前桌面；Linux、macOS 不在本轮范围内，现有跨平台 CI 单元测试与构建矩阵保留。测试进程和原生日志可作为扩展激活、Tree View 数据、命令路由及真实 Diff 内容的证据，但不能证明像素级外观。运行方式、证据位置及剩余视觉检查见[验证与验收文档](acceptance.zh-CN.md)。
+稳定的左右 URI 使重复点击能够复用仅文件名标题的已有 Diff，并保留编辑器状态。Working Tree Target 使用原生文档跟踪磁盘及缓冲区，比较刷新后其 URI 仍不变；实时虚拟 Base 快照在比较变化后生成新代次，历史虚拟 URI 保持稳定。已有含端点的长标题标签迁移时，会以相同 URI 关闭重开一次，因为原生编辑器不会为相同输入直接更新标签。
 
-## 现有扩展调研
+只读 `FileSystemProvider` 保留快照原始字节，拒绝所有修改方法。文件列表与虚拟 Working Tree 快照读取磁盘状态；可编辑 Target 可以显示尚未 Save 的内容。列表不预加载正文。`yadif.maxFileSizeMB` 仅限制虚拟快照读取，历史缓存有容量边界；原生可编辑文件使用 VS Code 自身的大文件处理。原生编辑器处理二进制检测与编码。Git LFS 按存储内容显示指针，Submodule Gitlink 提示不支持。Open Working File 也打开通常可编辑的工作文件。
 
-**Diff Chooser** 在内置 SCM 容器中注册独立 Tree View，以每仓库状态管理工作树比较。其额外 SCM provider 服务于 gutter 功能，yadif 不需要复制这部分；其分支默认 merge-base 语义也不用于 yadif。[项目 README](https://github.com/pprg1996/diff-chooser#readme)、[视图贡献](https://github.com/pprg1996/diff-chooser/blob/HEAD/package.json)、[TreeDataProvider](https://github.com/pprg1996/diff-chooser/blob/HEAD/src/comparison-view.ts)。
+## 发现、持久化与取消
 
-**Git Tree Compare** 提供树形 / 列表、每仓库状态、自动刷新与原生多文件比较。可借鉴其文件节点组织和 `vscode.changes` 使用方式。它还包含 Discard、PR fetch 和 checkout 等功能，超出 yadif 的只读比较范围。[项目 README](https://github.com/letmaik/vscode-git-tree-compare#readme)、[Open All Changes 实现](https://github.com/letmaik/vscode-git-tree-compare/blob/master/src/treeProvider.ts#L2173-L2200)。
+内置 Git 扩展的[公开 API](https://github.com/microsoft/vscode/blob/1.146.0/extensions/git/src/api/git.d.ts)辅助发现仓库及订阅状态变化，CLI 发现也覆盖工作区文件夹；规范根路径区分仓库和 linked worktree。内部 Git 访问仅限上述只读父提供者适配器。
 
-本项目独立实现上述流程，调研仅用于确认公开 API 能力与设计取舍。
+新仓库使用 HEAD → Working Tree；有效的保存端点优先，各仓库独立存入工作区状态。恢复的引用在比较时解析，失效则显示错误并提示重新选择。Clear 移除保存端点，未来重开时回到 HEAD → Working Tree；关闭持久化也在重开时使用此默认值。
 
-## 验证范围
+自动刷新防抖。同一端点刷新时保留上次成功结果，直到当前任务成功后替换。加载期间保留文件行、数量及装饰；失败则保留原结果，并标记 `Changes (Comparison failed)`。首次加载或失败时没有旧结果。切换端点或清除选择会移除旧结果。
 
-自动化测试使用临时 Git 仓库验证 NUL 状态解析、快照方向、内容读取、特殊路径、未跟踪文件、Detached HEAD 与 Git worktree 等核心行为，并检查比较和内容读取不改动仓库状态。
+SCM 按仓库及文件路径复用可见属性未变化的资源对象，包括新计算但内容相同的结果。命令参数保持稳定，资源对应的变更映射更新到最新结果。只有文件行实际变化才更新 `resourceStates`；加载事件或其他仓库刷新不替换未变化的行。加载期间分组标题保持 `Changes`，沿用现有原生进度显示。
 
-单元测试和真实 Extension Host 检查各有验证范围，各操作系统与测试模式的结果应在实际运行后记录。手动视觉检查可在 Extension Development Host 或安装 VSIX 后进行，清单见[独立验收文档](acceptance.zh-CN.md)。日志和功能断言通过，不会自动将视觉检查项标记为通过。
+改变端点会取消进行中的 Git 任务，代次检查丢弃过期的发现、比较和 Graph 端点结果。移除或销毁提供者时释放资源组、监听器及活动任务。过滤只影响 Yadif Tool 资源，不改变底层比较结果。
+
+## 日志与验证边界
+
+激活时创建名为 `yadif` 的原生 `LogOutputChannel`。纯函数 `formatLogEntry(entry): string[]` 将结构化事件转为易读英文。时间戳与级别由 VS Code 提供；耗时置于摘要末尾，格式为 `[123ms]`，包括 `[0ms]`。端点标签与完整 SHA、仓库路径、状态、重命名路径、字节数、查询结果和错误仍可诊断；控制字符转义，不记录文件正文、环境变量或虚拟 URI 的 JSON 查询。
+
+内存历史最多保留 1,000 条事件。内部诊断导出将 manager、原生 SCM 提供者/资源、content provider 和 logger 提供给 Extension Host 测试，不承诺为公开扩展 API。
+
+原生日志验证读取实际 `yadif.log`，只移除行首 VS Code 前缀，再按顺序、准确行数与重复次数核对完整预期事件块。报告保留机器可读事件，并分别统计事件数与实际日志行数。
+
+真实宿主验证使用生成的测试工作区、独立配置目录与 Windows 隔离隐藏桌面，核对提供者注册、输入框隐藏、端点菜单、刷新资源稳定性、命令处理、资源状态、真实 Diff/Multi Diff、易读日志、只读虚拟快照与显式 Working Tree 编辑。菜单贡献与处理函数断言不模拟点击 Graph 菜单，也不证明 Graph 固定、筛选、滚动或选择保持。本次不验证 Linux。运行方法、结果与人工检查放在[独立验收文档](acceptance.zh-CN.md)。
