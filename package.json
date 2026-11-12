@@ -1,0 +1,92 @@
+{
+  "name": "yadif",
+  "displayName": "yadif",
+  "description": "Read-only Git snapshot comparisons in the native Source Control sidebar.",
+  "version": "0.1.0",
+  "publisher": "yadif",
+  "license": "MIT",
+  "engines": { "vscode": "^1.95.0" },
+  "categories": ["SCM Providers"],
+  "keywords": ["git", "diff", "compare", "commit", "source control"],
+  "main": "./out/src/extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "extensionKind": ["workspace"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": false },
+    "virtualWorkspaces": { "supported": false }
+  },
+  "contributes": {
+    "commands": [
+      { "command": "yadif.selectBase", "title": "Select Base", "category": "yadif", "icon": "$(git-commit)" },
+      { "command": "yadif.selectTarget", "title": "Select Target", "category": "yadif", "icon": "$(git-compare)" },
+      { "command": "yadif.compareWorkingTree", "title": "Compare with Working Tree", "category": "yadif" },
+      { "command": "yadif.compareHead", "title": "Compare with HEAD", "category": "yadif" },
+      { "command": "yadif.swap", "title": "Swap Sides", "category": "yadif", "icon": "$(arrow-swap)" },
+      { "command": "yadif.clear", "title": "Clear Comparison", "category": "yadif", "icon": "$(clear-all)" },
+      { "command": "yadif.refresh", "title": "Refresh", "category": "yadif", "icon": "$(refresh)" },
+      { "command": "yadif.openAll", "title": "Open All Changes", "category": "yadif", "icon": "$(diff-multiple)" },
+      { "command": "yadif.filter", "title": "Filter Files", "category": "yadif", "icon": "$(filter)" },
+      { "command": "yadif.toggleLayout", "title": "Toggle Tree / List", "category": "yadif", "icon": "$(list-tree)" },
+      { "command": "yadif.openDiff", "title": "Open Diff", "category": "yadif", "icon": "$(diff)" },
+      { "command": "yadif.openFile", "title": "Open Working File", "category": "yadif", "icon": "$(go-to-file)" }
+    ],
+    "views": {
+      "scm": [{ "id": "yadif.comparison", "name": "yadif · Git Comparison", "icon": "$(git-compare)", "visibility": "visible" }]
+    },
+    "viewsWelcome": [{ "view": "yadif.comparison", "contents": "Open a folder containing a Git repository to compare snapshots.\n[Refresh Repositories](command:yadif.refresh)" }],
+    "menus": {
+      "commandPalette": [
+        { "command": "yadif.openDiff", "when": "false" },
+        { "command": "yadif.openFile", "when": "false" }
+      ],
+      "view/title": [
+        { "command": "yadif.refresh", "when": "view == yadif.comparison", "group": "navigation@1" },
+        { "command": "yadif.swap", "when": "view == yadif.comparison", "group": "navigation@2" },
+        { "command": "yadif.clear", "when": "view == yadif.comparison", "group": "navigation@3" },
+        { "command": "yadif.selectBase", "when": "view == yadif.comparison", "group": "comparison@1" },
+        { "command": "yadif.selectTarget", "when": "view == yadif.comparison", "group": "comparison@2" },
+        { "command": "yadif.openAll", "when": "view == yadif.comparison", "group": "comparison@3" },
+        { "command": "yadif.filter", "when": "view == yadif.comparison", "group": "display@1" },
+        { "command": "yadif.toggleLayout", "when": "view == yadif.comparison", "group": "display@2" }
+      ],
+      "view/item/context": [
+        { "command": "yadif.selectBase", "when": "view == yadif.comparison && viewItem == yadifRepository", "group": "comparison@1" },
+        { "command": "yadif.selectTarget", "when": "view == yadif.comparison && viewItem == yadifRepository", "group": "comparison@2" },
+        { "command": "yadif.compareWorkingTree", "when": "view == yadif.comparison && viewItem == yadifRepository", "group": "comparison@3" },
+        { "command": "yadif.compareHead", "when": "view == yadif.comparison && viewItem == yadifRepository", "group": "comparison@4" },
+        { "command": "yadif.swap", "when": "view == yadif.comparison && viewItem == yadifRepository", "group": "comparison@5" },
+        { "command": "yadif.clear", "when": "view == yadif.comparison && viewItem == yadifRepository", "group": "comparison@6" },
+        { "command": "yadif.openAll", "when": "view == yadif.comparison && viewItem == yadifChanges", "group": "inline@1" },
+        { "command": "yadif.openFile", "when": "view == yadif.comparison && viewItem == yadifFile", "group": "inline@1" }
+      ]
+    },
+    "configuration": {
+      "title": "yadif",
+      "properties": {
+        "yadif.includeUntracked": { "type": "boolean", "default": true, "description": "Include untracked, non-ignored files in Working Tree comparisons." },
+        "yadif.detectRenames": { "type": "boolean", "default": true, "description": "Ask Git to detect renamed files." },
+        "yadif.autoRefresh": { "type": "boolean", "default": true, "description": "Refresh live comparisons after debounced repository changes." },
+        "yadif.defaultTarget": { "type": "string", "enum": ["workingTree", "HEAD", "index"], "default": "workingTree", "description": "Initial target after selecting a base." },
+        "yadif.persistComparison": { "type": "boolean", "default": true, "description": "Restore each repository's comparison when the workspace reopens." },
+        "yadif.layout": { "type": "string", "enum": ["tree", "list"], "default": "tree", "description": "Display changed files in folders or as a flat list." },
+        "yadif.maxFileSizeMB": { "type": "number", "default": 10, "minimum": 1, "maximum": 100, "description": "Maximum file size in MiB to load on demand into a diff." }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p .",
+    "watch": "tsc -watch -p .",
+    "test": "npm run compile && node --test out/test/*.test.js",
+    "package": "vsce package --no-dependencies --allow-missing-repository --no-rewrite-relative-links"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.0",
+    "@types/vscode": "1.95.0",
+    "@vscode/vsce": "4.1.0",
+    "typescript": "~5.9.3"
+  },
+  "overrides": {
+    "@vscode/vsce": { "minimatch": "^11.0.8" }
+  }
+}
