@@ -55,6 +55,20 @@ Selected Base and Target values can be stored in workspace state and removed whe
 
 Tree / list layout, file filtering, and sorting operate on comparison results. Actions retain their repository association. File nodes expose status, relative paths, full-path tooltips, and an action to open the working file.
 
+## Output logging and diagnostics
+
+Activation creates a native `LogOutputChannel` named `yadif` with `window.createOutputChannel('yadif', { log: true })`. The **yadif: Show Output** command opens that channel. Native log-level controls select Info, Debug, or Trace without a separate extension setting.
+
+Internal structured events connect activation, repository discovery, endpoint selection, comparison results, Git queries, native diff commands, and content reads. The pure `formatLogEntry(entry): string[]` formatter renders them as readable English lines for the native channel. VS Code supplies the timestamp and level prefix; the body omits those duplicate fields and places any duration at the end of the summary line as `[123ms]`, including `[0ms]`.
+
+Comparison summaries are followed by file lines, retaining resolved endpoint labels and full SHAs, repository paths, statuses, and rename source/destination paths. Content events include byte counts, and Git query events include results and exit codes. Errors preserve their messages and available stack information. Control characters are escaped, and virtual-URI JSON query parameters are not dumped into messages. File bodies and environment variables are excluded.
+
+The logger retains at most 1,000 recent structured entries in memory for diagnostics, and validation reports retain machine-readable records; VS Code owns the readable native log output. The extension's internal `extension.exports` service object exposes the manager, tree provider, content provider, logger, and view to Extension Host tests. This is a diagnostic seam, not an additional end-user command workflow or a promised public API.
+
+Native-log validation reads the actual `yadif.log` file and removes only anchored VS Code timestamp/level prefixes. It compares complete formatted event blocks in order and with their exact occurrence counts, including endpoint and file-detail lines; missing, reordered, changed, or incorrectly repeated lines fail validation. It no longer parses Output lines as JSON. Reports count internal events and physical log lines separately because a comparison event can emit several lines.
+
+Real-host validation uses separate user-data and extension directories and a generated fixture workspace. The current validation run is Windows-only and uses a separate hidden desktop without switching the active desktop. Linux and macOS are outside this run's scope; the existing cross-platform CI unit-test and build matrix remains configured. The test process and native logs provide evidence for activation, Tree View data, command routing, and actual diff content. They cannot establish pixel-level appearance. See [verification and acceptance](acceptance.md) for the commands, evidence locations, and remaining visual checks.
+
 ## Existing extension research
 
 **Diff Chooser** registers a separate Tree View in the built-in SCM container and manages comparisons per repository. Its extra SCM provider serves gutter functionality, which yadif does not need. Its default merge-base semantics for branches are also not used here. See its [README](https://github.com/pprg1996/diff-chooser#readme), [view contribution](https://github.com/pprg1996/diff-chooser/blob/HEAD/package.json), and [TreeDataProvider](https://github.com/pprg1996/diff-chooser/blob/HEAD/src/comparison-view.ts).
@@ -67,4 +81,4 @@ yadif implements its own workflow; this research establishes public API capabili
 
 Automated tests use temporary Git repositories to verify core behaviors including NUL status parsing, comparison direction, content reads, special paths, untracked files, detached HEAD, and Git worktrees. They also check that comparisons and content reads preserve repository state.
 
-Windows command-line tests are used for development verification, with Linux and macOS covered by the CI matrix. **VS Code has not been opened for UI testing during this development run, and UI behavior has not been verified.** The user should perform UI acceptance in an Extension Development Host or after installing the VSIX; see the [README checklist](../README.md). UI actions and other operating systems must not be reported as passing until those checks have run.
+Unit tests and real Extension Host checks have separate scopes. Record results for each operating system and test mode after running them. Manual visual checks can be performed in an Extension Development Host or after installing the VSIX; see the [acceptance checklist](acceptance.md). Logs and functional assertions do not automatically mark visual checks as passed.

@@ -6,6 +6,7 @@ import { discoverRepository } from '../git/repository';
 import { runGit, setGitPath } from '../utils/gitProcess';
 import { isSelection } from './comparisonState';
 import { ComparisonSelection, RepositoryComparison } from './types';
+import { errorDetails, Logger, silentLogger } from '../logging/logger';
 
 interface GitRepository {
   rootUri: vscode.Uri;
@@ -37,7 +38,10 @@ export class ComparisonManager implements vscode.Disposable {
   readonly onDidChange = this.events.event;
   discoveryError?: string;
 
-  constructor(private readonly context: vscode.ExtensionContext) {}
+  constructor(
+    private readonly context: vscode.ExtensionContext,
+    private readonly logger: Logger = silentLogger,
+  ) {}
 
   get repositories(): readonly RepositoryComparison[] { return [...this.entries.values()]; }
   get(root: string): RepositoryComparison | undefined { return this.entries.get(root); }
@@ -53,12 +57,15 @@ export class ComparisonManager implements vscode.Disposable {
         if (exports.getAPI) {
           this.git = exports.getAPI(1);
           setGitPath(this.git.git.path);
+          this.logger.debug('repository.gitApi.connected', { gitPath: this.git.git.path });
           this.subscriptions.push(
             this.git.onDidOpenRepository(() => { void this.discover(); }),
             this.git.onDidCloseRepository(() => { void this.discover(); }),
           );
         }
-      } catch { /* CLI discovery also works when the built-in Git extension is disabled. */ }
+      } catch (error) {
+        this.logger.debug('repository.gitApi.unavailable', errorDetails(error));
+      }
     }
     this.subscriptions.push(
       vscode.workspace.onDidChangeWorkspaceFolders(() => { void this.discover(); }),
@@ -75,6 +82,7 @@ export class ComparisonManager implements vscode.Disposable {
   async discover(): Promise<void> {
     const generation = ++this.discovery;
     const folders = vscode.workspace.workspaceFolders ?? [];
+    this.logger.debug('repository.discovery.started', { generation, folders: folders.map(folder => folder.uri.fsPath) });
     const found = await Promise.allSettled(folders.filter(folder => folder.uri.scheme === 'file')
       .map(folder => discoverRepository(folder.uri.fsPath)));
     const candidates = this.git?.repositories.map(repo => repo.rootUri.fsPath) ?? [];
@@ -89,7 +97,10 @@ export class ComparisonManager implements vscode.Disposable {
       if (result.status === 'fulfilled') { roots.add(result.value); }
       else { errors.push(result.reason instanceof Error ? result.reason.message : String(result.reason)); }
     }
-    if (this.disposed || generation !== this.discovery) { return; }
+    if (this.disposed || generation !== this.discovery) {
+      this.logger.debug('repository.discovery.cancelled', { generation });
+      return;
+    }
     this.discoveryError = errors.length ? `Some repositories could not be opened: ${[...new Set(errors)].join(' ')}` : undefined;
     for (const [root] of this.entries) {
       if (roots.has(root)) { continue; }
@@ -108,9 +119,11 @@ export class ComparisonManager implements vscode.Disposable {
       const selection = this.config(root).get<boolean>('persistComparison', true) && isSelection(saved[root])
         ? saved[root] : undefined;
       this.entries.set(root, { root, name: path.basename(root), selection, loading: false });
+      if (selection) { this.logger.info('state.restored', { root, selection }); }
       added.push(root);
       this.watch(root);
     }
+    this.logger.info('repository.discovery.completed', { generation, roots: [...roots], errors });
     this.events.fire();
     await Promise.all(added.map(root => this.refresh(root)));
   }
@@ -135,12 +148,15 @@ export class ComparisonManager implements vscode.Disposable {
         );
         subscriptions.push(watcher, watcher.onDidChange(changed), watcher.onDidCreate(changed), watcher.onDidDelete(changed));
       }
-    }).catch(() => { /* Explicit refresh remains available if metadata watching is unavailable. */ });
+    }).catch(error => {
+      this.logger.warn('watch.error', { root, ...errorDetails(error) });
+    });
   }
 
   private schedule(root: string): void {
     if (!this.config(root).get<boolean>('autoRefresh', true) || !this.entries.get(root)?.selection) { return; }
     clearTimeout(this.timers.get(root));
+    this.logger.trace('comparison.refresh.scheduled', { root, debounceMs: 450 });
     this.timers.set(root, setTimeout(() => {
       this.timers.delete(root);
       void this.refresh(root);
@@ -157,6 +173,7 @@ export class ComparisonManager implements vscode.Disposable {
     entry.result = undefined;
     entry.error = undefined;
     entry.loading = false;
+    this.logger.info('comparison.selection', { root, selection, clear: selection === undefined });
     this.events.fire();
     await this.persist();
     await this.refresh(root);
@@ -171,8 +188,12 @@ export class ComparisonManager implements vscode.Disposable {
     }
     this.persistence = Promise.resolve(this.persistence)
       .catch(() => {})
-      .then(() => this.context.workspaceState.update(stateKey, saved))
+      .then(async () => {
+        await this.context.workspaceState.update(stateKey, saved);
+        this.logger.debug('state.saved', { roots: Object.keys(saved) });
+      })
       .catch(error => {
+        this.logger.error('state.save.failed', errorDetails(error));
         void vscode.window.showWarningMessage(`yadif: Could not save the comparison. ${error instanceof Error ? error.message : String(error)}`);
       });
     return this.persistence;
@@ -184,9 +205,11 @@ export class ComparisonManager implements vscode.Disposable {
     this.jobs.get(root)?.abort();
     const controller = new AbortController();
     this.jobs.set(root, controller);
+    const started = Date.now();
     entry.loading = true;
     entry.result = undefined;
     entry.error = undefined;
+    this.logger.info('comparison.started', { root, base: entry.selection.base, target: entry.selection.target });
     this.events.fire();
     try {
       const result = await compare(root, entry.selection, {
@@ -194,11 +217,22 @@ export class ComparisonManager implements vscode.Disposable {
         detectRenames: this.config(root).get<boolean>('detectRenames', true),
         signal: controller.signal,
       });
-      if (this.jobs.get(root) !== controller || this.disposed) { return; }
+      if (this.jobs.get(root) !== controller || this.disposed) {
+        this.logger.debug('comparison.cancelled', { root, reason: 'Superseded or disposed', durationMs: Date.now() - started });
+        return;
+      }
       entry.result = result;
+      this.logger.info('comparison.completed', {
+        root, base: result.base, target: result.target, count: result.changes.length,
+        changes: result.changes, durationMs: Date.now() - started,
+      });
     } catch (error) {
-      if (this.jobs.get(root) !== controller || controller.signal.aborted || this.disposed) { return; }
+      if (this.jobs.get(root) !== controller || controller.signal.aborted || this.disposed) {
+        this.logger.debug('comparison.cancelled', { root, reason: 'Superseded, canceled, or disposed', durationMs: Date.now() - started });
+        return;
+      }
       entry.error = `${error instanceof Error ? error.message : String(error)} Select Base / Target again if the revision was removed.`;
+      this.logger.error('comparison.failed', { root, ...errorDetails(error), durationMs: Date.now() - started });
     } finally {
       if (this.jobs.get(root) === controller && !this.disposed) {
         this.jobs.delete(root);

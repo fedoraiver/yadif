@@ -7,6 +7,7 @@ import { defaultTarget, selectEndpoint, swapSelection } from './comparisonState'
 import { pickEndpoint } from './revisionPicker';
 import { diffSides } from './diffSides';
 import { Endpoint, FileChange, RepositoryComparison, ResolvedEndpoint, head, workingTree } from './types';
+import { errorDetails, Logger, silentLogger } from '../logging/logger';
 
 function rootArgument(argument: unknown): string | undefined {
   if (typeof argument === 'object' && argument !== null && 'root' in argument && typeof argument.root === 'string') {
@@ -21,6 +22,7 @@ export function registerComparisonCommands(
   provider: ComparisonTreeProvider,
   content: ContentProvider,
   setFilter: (value: string) => void,
+  log: Logger = silentLogger,
 ): void {
   let generation = 0;
   const repository = async (argument?: unknown): Promise<RepositoryComparison | undefined> => {
@@ -66,8 +68,14 @@ export function registerComparisonCommands(
   };
   const register = (id: string, handler: (argument?: unknown) => Promise<void> | void): void => {
     context.subscriptions.push(vscode.commands.registerCommand(`yadif.${id}`, async (argument?: unknown) => {
-      try { await handler(argument); }
-      catch (error) { void vscode.window.showErrorMessage(`yadif: ${error instanceof Error ? error.message : String(error)}`); }
+      log.info('command.started', { command: `yadif.${id}`, root: rootArgument(argument) });
+      try {
+        await handler(argument);
+        log.info('command.completed', { command: `yadif.${id}` });
+      } catch (error) {
+        log.error('command.failed', { command: `yadif.${id}`, ...errorDetails(error) });
+        void vscode.window.showErrorMessage(`yadif: ${error instanceof Error ? error.message : String(error)}`);
+      }
     }));
   };
   register('selectBase', argument => select('base', argument));
@@ -102,8 +110,10 @@ export function registerComparisonCommands(
     if (!repo.result.changes.includes(node.change)) { throw new Error('The comparison changed. Select the file again.'); }
     ++generation;
     const [left, right] = fileUris(repo, node.change);
+    log.info('diff.open', { root: repo.root, change: node.change, left: left.toString(), right: right.toString() });
     await vscode.commands.executeCommand('vscode.diff', left, right,
       `${path.posix.basename(node.change.path)} (${repo.result.base.label} ↔ ${repo.result.target.label})`, { preview: true });
+    log.info('diff.opened', { root: repo.root, path: node.change.path });
   });
   register('openFile', async argument => {
     const node = argument as ComparisonNode | undefined;
@@ -122,6 +132,8 @@ export function registerComparisonCommands(
       const sides = diffSides(change);
       return [vscode.Uri.file(path.join(repo.root, change.path)), sides.base.empty ? undefined : left, sides.target.empty ? undefined : right];
     });
+    log.info('multidiff.open', { root: repo.root, count: resources.length, changes: repo.result.changes });
     await vscode.commands.executeCommand('vscode.changes', `${repo.name}: ${repo.result.base.label} ↔ ${repo.result.target.label}`, resources);
+    log.info('multidiff.opened', { root: repo.root, count: resources.length });
   });
 }

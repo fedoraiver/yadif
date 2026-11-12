@@ -13,7 +13,7 @@
 安装已打包版本：
 
 1. 在 VS Code 扩展面板选择 **… → Install from VSIX…**。
-2. 选择 `yadif-0.1.0.vsix`。
+2. 选择 `yadif-0.1.1.vsix`。
 3. 打开 Git 仓库，从命令面板运行 `yadif: Select Base`。
 
 从源码构建：
@@ -50,8 +50,17 @@ npm run package
 | Open All Changes | 在原生多文件 Changes Editor 中打开比较 |
 | Filter Files | 按文件路径筛选比较列表 |
 | Toggle Tree / List | 按文件夹组织或显示扁平文件列表 |
+| Show Output | 打开 yadif 日志通道 |
 
 在多仓库 Workspace 中，每个仓库独立保存端点和比较结果。命令会使用所操作的仓库节点，或要求选择仓库；完整仓库路径用于区分同名仓库。Git worktree 也作为独立仓库处理。
+
+## Output 日志
+
+打开 **View → Output（查看 → 输出）**，在通道下拉列表中选择 **yadif**，或从命令面板运行 **yadif: Show Output**。扩展激活时会创建该日志通道。
+
+日志采用易读的英文消息，不再直接输出 JSON。时间戳与日志级别前缀由 VS Code 提供，消息正文不会重复添加。有耗时的摘要行以 `[123ms]` 这样的方括号耗时结尾；比较结果先显示摘要，再逐个文件显示明细。端点保留标签与完整提交 SHA，重命名文件显示新旧路径；路径中的控制字符会转义，避免生成误导性的日志行。
+
+日志包含读取字节数、Git 查询结果及错误详情，不记录文件正文。结构化事件仍保留在内部诊断历史与验证报告中。运行 **Developer: Set Log Level...**，选择 **yadif**，再选择 **Debug** 或 **Trace**，可查看更详细的 Git 查询和文件读取信息。
 
 ## 设置
 
@@ -89,24 +98,6 @@ npm run package
 - Submodule 的 Gitlink 不是普通文件内容；遇到此类条目会提示不支持，需打开相应子仓库比较。
 - 已保存的提交失效、文件被外部删除或 Git 命令失败时，会给出错误提示并要求重新选择或刷新。
 - 原生 Source Control Graph 的 Commit 右键菜单仍需 proposed API，当前版本使用命令面板完成选择。公开 API 调研与取舍见 [架构说明](docs/architecture.zh-CN.md)。
-
-## 验证
-
-`npm test` 使用临时 Git 仓库验证核心 Git 计算和解析，覆盖提交、HEAD、Index、工作区、特殊文件名及只读行为。测试夹具会写入自己的临时目录。
-
-Windows 的命令行构建和自动化测试由开发过程验证。本次开发未打开 VS Code，也未验证界面操作；界面由用户手动验收。Linux、macOS 的运行结果需等待对应 CI 或本机验证，不能由 Windows 测试代替。
-
-手动验收清单：
-
-- [ ] 安装 VSIX 后能在命令面板找到 yadif 命令，Source Control 中有比较视图。
-- [ ] 任选两个提交，文件列表与 `git diff --name-status -M A B` 一致。
-- [ ] 提交与 Working Tree 比较同时包含暂存、未暂存和未跟踪文件。
-- [ ] 点击 M/A/D/R 文件，左右版本及重命名路径正确；中文、空格和特殊字符路径可打开。
-- [ ] 原生 Git Changes / Staged Changes 不受影响，打开比较前后仓库和文件内容没有变化。
-- [ ] 交换方向、过滤文件、树形 / 列表切换、刷新与清除符合预期。
-- [ ] Open All Changes 打开原生多文件比较，空比较显示空状态。
-- [ ] 多仓库、Detached HEAD 与 Git worktree 的端点和文件列表相互独立。
-- [ ] 重新加载窗口能恢复比较；无效提交、缺失文件、大文件和二进制文件有明确反馈。
 
 ## 开发
 

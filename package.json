@@ -2,7 +2,7 @@
   "name": "yadif",
   "displayName": "yadif",
   "description": "Read-only Git snapshot comparisons in the native Source Control sidebar.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "yadif",
   "license": "MIT",
   "engines": { "vscode": "^1.95.0" },
@@ -17,6 +17,7 @@
   },
   "contributes": {
     "commands": [
+      { "command": "yadif.showOutput", "title": "Show Output", "category": "yadif", "icon": "$(output)" },
       { "command": "yadif.selectBase", "title": "Select Base", "category": "yadif", "icon": "$(git-commit)" },
       { "command": "yadif.selectTarget", "title": "Select Target", "category": "yadif", "icon": "$(git-compare)" },
       { "command": "yadif.compareWorkingTree", "title": "Compare with Working Tree", "category": "yadif" },
@@ -47,7 +48,8 @@
         { "command": "yadif.selectTarget", "when": "view == yadif.comparison", "group": "comparison@2" },
         { "command": "yadif.openAll", "when": "view == yadif.comparison", "group": "comparison@3" },
         { "command": "yadif.filter", "when": "view == yadif.comparison", "group": "display@1" },
-        { "command": "yadif.toggleLayout", "when": "view == yadif.comparison", "group": "display@2" }
+        { "command": "yadif.toggleLayout", "when": "view == yadif.comparison", "group": "display@2" },
+        { "command": "yadif.showOutput", "when": "view == yadif.comparison", "group": "diagnostics@1" }
       ],
       "view/item/context": [
         { "command": "yadif.selectBase", "when": "view == yadif.comparison && viewItem == yadifRepository", "group": "comparison@1" },
@@ -78,11 +80,13 @@
     "compile": "tsc -p .",
     "watch": "tsc -watch -p .",
     "test": "npm run compile && node --test out/test/*.test.js",
+    "test:extension": "npm run compile && node out/test/runExtensionTests.js",
     "package": "vsce package --no-dependencies --allow-missing-repository --no-rewrite-relative-links"
   },
   "devDependencies": {
     "@types/node": "^20.19.0",
     "@types/vscode": "1.95.0",
+    "@vscode/test-electron": "^3.1.0",
     "@vscode/vsce": "4.1.0",
     "typescript": "~5.9.3"
   },

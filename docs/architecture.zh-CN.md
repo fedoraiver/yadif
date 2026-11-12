@@ -55,6 +55,20 @@ Git 查询使用 `child_process.spawn` 等参数化调用，在对应仓库根�
 
 树形 / 列表、文件过滤和排序作用于当前比较结果；每个仓库的操作保持明确归属。文件节点提供状态、相对路径、完整路径提示和定位工作区文件的入口。
 
+## Output 日志与诊断
+
+扩展激活时通过 `window.createOutputChannel('yadif', { log: true })` 创建名为 `yadif` 的原生 `LogOutputChannel`，命令 **yadif: Show Output** 用于打开该通道。日志级别使用 VS Code 原生控件选择 Info、Debug 或 Trace，无需新增扩展设置。
+
+内部结构化事件串联扩展激活、仓库发现、端点选择、比较结果、Git 查询、原生 Diff 命令和文件读取。纯函数 `formatLogEntry(entry): string[]` 将事件转换为原生通道中的易读英文日志行。时间戳与级别前缀由 VS Code 提供，正文不重复这些字段；有耗时的摘要行以 `[123ms]` 结尾，也支持 `[0ms]`。
+
+比较摘要之后逐个文件显示明细，保留端点标签与完整 SHA、仓库路径、状态以及重命名的新旧路径。读取事件包含字节数，Git 查询事件包含结果与退出码，错误保留消息及可用的调用栈。控制字符会被转义，消息不会倾倒虚拟 URI 中的 JSON 查询参数，也不记录文件正文或环境变量。
+
+日志器最多在内存中保留 1,000 条最近结构化记录，验证报告保留机器可读记录，可读的原生日志输出由 VS Code 管理。扩展内部的 `extension.exports` 服务对象将 manager、tree provider、content provider、logger 和 view 提供给 Extension Host 测试，这是诊断测试入口，不是新增的用户操作流程，也不承诺为公共 API。
+
+原生日志验证读取实际的 `yadif.log`，仅移除行首严格匹配的 VS Code 时间戳与级别前缀，再按顺序和准确的出现次数核对完整的格式化事件块，包括端点与逐文件明细。缺行、错序、内容变化或重复次数不符均会失败，不再将 Output 日志行解析为 JSON。比较事件可能输出多行，因此报告分别统计内部事件数与实际日志行数。
+
+真实宿主验证使用独立的用户数据目录、扩展目录和生成的测试工作区。本轮仅验证 Windows，使用独立隐藏桌面，不切换当前桌面；Linux、macOS 不在本轮范围内，现有跨平台 CI 单元测试与构建矩阵保留。测试进程和原生日志可作为扩展激活、Tree View 数据、命令路由及真实 Diff 内容的证据，但不能证明像素级外观。运行方式、证据位置及剩余视觉检查见[验证与验收文档](acceptance.zh-CN.md)。
+
 ## 现有扩展调研
 
 **Diff Chooser** 在内置 SCM 容器中注册独立 Tree View，以每仓库状态管理工作树比较。其额外 SCM provider 服务于 gutter 功能，yadif 不需要复制这部分；其分支默认 merge-base 语义也不用于 yadif。[项目 README](https://github.com/pprg1996/diff-chooser#readme)、[视图贡献](https://github.com/pprg1996/diff-chooser/blob/HEAD/package.json)、[TreeDataProvider](https://github.com/pprg1996/diff-chooser/blob/HEAD/src/comparison-view.ts)。
@@ -67,4 +81,4 @@ Git 查询使用 `child_process.spawn` 等参数化调用，在对应仓库根�
 
 自动化测试使用临时 Git 仓库验证 NUL 状态解析、快照方向、内容读取、特殊路径、未跟踪文件、Detached HEAD 与 Git worktree 等核心行为，并检查比较和内容读取不改动仓库状态。
 
-Windows 命令行测试用于本次开发验证；Linux、macOS 由 CI 矩阵验证。本次开发未打开 VS Code，也未验证界面操作。界面验收需要用户在 Extension Development Host 或安装 VSIX 后完成，清单见 [README](../README.zh-CN.md)。界面操作或其他操作系统尚未运行时，不将其表述为已验证通过。
+单元测试和真实 Extension Host 检查各有验证范围，各操作系统与测试模式的结果应在实际运行后记录。手动视觉检查可在 Extension Development Host 或安装 VSIX 后进行，清单见[独立验收文档](acceptance.zh-CN.md)。日志和功能断言通过，不会自动将视觉检查项标记为通过。

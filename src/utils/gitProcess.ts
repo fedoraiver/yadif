@@ -1,6 +1,13 @@
 import { spawn } from 'node:child_process';
+import { errorDetails, Logger, silentLogger } from '../logging/logger';
 
 let executable = 'git';
+let gitLogger: Logger = silentLogger;
+let querySequence = 0;
+
+export function setGitLogger(logger: Logger): void {
+  gitLogger = logger;
+}
 
 export function setGitPath(path: string): void {
   executable = path || 'git';
@@ -18,8 +25,14 @@ export function runGit(
   args: readonly string[],
   options: { signal?: AbortSignal; maxBytes?: number; gitPath?: string } = {},
 ): Promise<Buffer> {
+  const logger = gitLogger;
+  const queryId = ++querySequence;
+  const started = Date.now();
+  const details = { queryId, root, args };
+  logger.trace('git.started', details);
   return new Promise((resolve, reject) => {
     if (options.signal?.aborted) {
+      logger.debug('git.cancelled', { ...details, durationMs: Date.now() - started });
       reject(new DOMException('Git query canceled.', 'AbortError'));
       return;
     }
@@ -64,9 +77,19 @@ export function runGit(
     });
     child.on('close', (code) => {
       options.signal?.removeEventListener('abort', abort);
-      if (failure) reject(failure);
-      else if (code !== 0) reject(new GitError(`Git query failed: ${stderr.trim() || `exit code ${code}`}`, code ?? undefined, stderr));
-      else resolve(Buffer.concat(chunks));
+      const completed = { ...details, exitCode: code, bytes: size, durationMs: Date.now() - started };
+      if (failure) {
+        if (failure.name === 'AbortError') { logger.debug('git.cancelled', completed); }
+        else { logger.error('git.failed', { ...completed, ...errorDetails(failure), stderr }); }
+        reject(failure);
+      } else if (code !== 0) {
+        const error = new GitError(`Git query failed: ${stderr.trim() || `exit code ${code}`}`, code ?? undefined, stderr);
+        logger.error('git.failed', { ...completed, ...errorDetails(error), stderr });
+        reject(error);
+      } else {
+        logger.debug('git.completed', completed);
+        resolve(Buffer.concat(chunks));
+      }
     });
   });
 }

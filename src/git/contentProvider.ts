@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { ResolvedEndpoint } from '../comparison/types';
 import { contentSize, readContent } from './diff';
+import { errorDetails, Logger, silentLogger } from '../logging/logger';
 
 export interface ContentDescriptor {
   root: string;
@@ -14,7 +15,10 @@ export class ContentProvider implements vscode.FileSystemProvider, vscode.Dispos
   private readonly events = new vscode.EventEmitter<vscode.FileChangeEvent[]>();
   readonly onDidChangeFile = this.events.event;
 
-  constructor(private readonly maxBytes: (root: string) => number) {}
+  constructor(
+    private readonly maxBytes: (root: string) => number,
+    private readonly logger: Logger = silentLogger,
+  ) {}
 
   uri(descriptor: ContentDescriptor, generation = 0): vscode.Uri {
     return vscode.Uri.from({
@@ -34,10 +38,15 @@ export class ContentProvider implements vscode.FileSystemProvider, vscode.Dispos
 
   async readFile(uri: vscode.Uri): Promise<Uint8Array> {
     const descriptor = this.descriptor(uri);
-    if (descriptor.empty) { return Buffer.alloc(0); }
+    const details = { root: descriptor.root, endpoint: descriptor.endpoint, path: descriptor.path, empty: descriptor.empty === true };
+    this.logger.debug('content.read.started', details);
     try {
-      return await readContent(descriptor.root, descriptor.endpoint, descriptor.path, this.maxBytes(descriptor.root));
+      const content = descriptor.empty ? Buffer.alloc(0)
+        : await readContent(descriptor.root, descriptor.endpoint, descriptor.path, this.maxBytes(descriptor.root));
+      this.logger.info('content.read.completed', { ...details, bytes: content.byteLength });
+      return content;
     } catch (error) {
+      this.logger.error('content.read.failed', { ...details, ...errorDetails(error) });
       throw vscode.FileSystemError.Unavailable(error instanceof Error ? error.message : String(error));
     }
   }
@@ -46,8 +55,10 @@ export class ContentProvider implements vscode.FileSystemProvider, vscode.Dispos
     const descriptor = this.descriptor(uri);
     try {
       const size = descriptor.empty ? 0 : await contentSize(descriptor.root, descriptor.endpoint, descriptor.path);
+      this.logger.trace('content.stat.completed', { root: descriptor.root, endpoint: descriptor.endpoint, path: descriptor.path, empty: descriptor.empty === true, size });
       return { type: vscode.FileType.File, ctime: 0, mtime: 0, size, permissions: vscode.FilePermission.Readonly };
     } catch (error) {
+      this.logger.warn('content.stat.failed', { root: descriptor.root, endpoint: descriptor.endpoint, path: descriptor.path, ...errorDetails(error) });
       throw vscode.FileSystemError.Unavailable(error instanceof Error ? error.message : String(error));
     }
   }

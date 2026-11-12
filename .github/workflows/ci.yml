@@ -3,6 +3,7 @@ on: [push, pull_request]
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
@@ -14,4 +15,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Validate VS Code Extension Host and yadif logs
+        if: runner.os == 'Windows'
+        run: npm run test:extension
       - run: npm run package
+      - name: Upload validation logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: validation-${{ matrix.os }}
+          path: .vscode-test/validation/
+          include-hidden-files: true
+          if-no-files-found: ignore

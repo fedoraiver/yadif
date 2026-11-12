@@ -13,7 +13,7 @@ Installing the VSIX requires **VS Code 1.95 or later** and Git available from th
 To install a packaged release:
 
 1. In VS Code's Extensions view, select **… → Install from VSIX…**.
-2. Choose `yadif-0.1.0.vsix`.
+2. Choose `yadif-0.1.1.vsix`.
 3. Open a Git repository and run `yadif: Select Base` from the Command Palette.
 
 To build from source:
@@ -50,8 +50,17 @@ The view title bar provides refresh, swap, and clear actions. Additional actions
 | Open All Changes | Open the native multi-file Changes Editor |
 | Filter Files | Filter the comparison list by file path |
 | Toggle Tree / List | Organize files in folders or show a flat list |
+| Show Output | Open the yadif log channel |
 
 In a multi-repository workspace, each repository keeps independent endpoints and results. Commands use the repository node being acted on or prompt for a repository. Full repository paths distinguish repositories with the same name. Git worktrees are treated as separate repositories.
+
+## Output logs
+
+Open **View → Output** and select **yadif** from the channel dropdown, or run **yadif: Show Output** from the Command Palette. The channel is created when the extension activates.
+
+Log messages use readable English rather than JSON. VS Code supplies the timestamp and log-level prefix, so the message body does not repeat them. Timed summary lines end with a bracketed duration such as `[123ms]`; comparisons show a summary followed by one line per changed file. Endpoints retain their labels and full commit SHAs, and renamed files include both paths. Control characters in paths are escaped so they cannot create misleading log lines.
+
+Logs include read byte counts, Git query results, and error details, but exclude file contents. Structured events remain in the internal diagnostic history and validation reports. Run **Developer: Set Log Level...**, choose **yadif**, and select **Debug** or **Trace** for additional Git and file-read details.
 
 ## Settings
 
@@ -89,24 +98,6 @@ Search for `yadif` in VS Code Settings or edit your user settings:
 - Submodule gitlinks are not ordinary file contents. They produce an unsupported-content message; open the submodule repository to compare its files.
 - Missing saved commits, externally deleted files, and Git failures produce an error message so you can reselect an endpoint or refresh.
 - Native Source Control Graph commit context menus still require proposed API. This release uses the Command Palette for endpoint selection. See the [architecture notes](docs/architecture.md) for API research and design decisions.
-
-## Verification
-
-`npm test` uses temporary Git repositories to verify core Git computation and parsing, including commits, HEAD, Index, Working Tree, special filenames, and read-only behavior. Test fixtures write only to their own temporary directories.
-
-Command-line builds and automated tests are checked on Windows during development. **VS Code has not been opened for UI testing during this development run, and UI behavior has not been verified.** The user performs manual UI acceptance. Linux and macOS results require the corresponding CI runs or testing on those systems; Windows tests do not verify them.
-
-Manual acceptance checklist:
-
-- [ ] After installing the VSIX, yadif commands appear in the Command Palette and its comparison view appears in Source Control.
-- [ ] Comparing any two commits produces the same file list as `git diff --name-status -M A B`.
-- [ ] A commit-to-Working-Tree comparison includes staged, unstaged, and untracked files.
-- [ ] M/A/D/R files open with the correct left and right contents and rename paths; Chinese characters, spaces, and special characters in paths work.
-- [ ] Native Git Changes / Staged Changes remain unaffected, and repository state and file contents are unchanged after opening diffs.
-- [ ] Swapping sides, filtering files, toggling tree / list, refreshing, and clearing work as expected.
-- [ ] Open All Changes opens the native multi-file comparison, and an empty comparison shows an empty state.
-- [ ] Multiple repositories, detached HEAD, and Git worktrees keep independent endpoints and file lists.
-- [ ] Reloading the window restores comparisons; invalid commits, missing files, large files, and binary files receive appropriate feedback.
 
 ## Development
 

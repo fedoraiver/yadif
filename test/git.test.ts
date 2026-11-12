@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, realpath, rename, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { promisify } from 'node:util';
@@ -15,15 +15,23 @@ const execute = promisify(execFile);
 const revision = (ref: string): Endpoint => ({ kind: 'revision', ref, label: ref });
 const options = { includeUntracked: true, detectRenames: true };
 
+async function assertRepositoryRoot(folder: string, expectedRoot: string): Promise<void> {
+  const actualRoot = await discoverRepository(folder);
+  assert.ok(actualRoot, 'Expected the folder to belong to a Git repository.');
+  assert.equal(await realpath(actualRoot), await realpath(expectedRoot));
+}
+
 async function fixture(t: TestContext) {
+  const temporaryParent = await realpath(tmpdir());
   const temporaryRoot = await mkdtemp(path.join(tmpdir(), 'yadif-git-test-'));
   const root = path.join(temporaryRoot, 'repository');
   await mkdir(root);
   t.after(async () => {
-    if (path.dirname(temporaryRoot) !== path.resolve(tmpdir()) || !path.basename(temporaryRoot).startsWith('yadif-git-test-')) {
+    const resolvedRoot = await realpath(temporaryRoot);
+    if (path.dirname(resolvedRoot) !== temporaryParent || !path.basename(resolvedRoot).startsWith('yadif-git-test-')) {
       throw new Error('Refusing to remove an unexpected test directory.');
     }
-    await rm(temporaryRoot, { recursive: true, force: true });
+    await rm(resolvedRoot, { recursive: true, force: true });
   });
   const git = async (...args: string[]) => (await execute('git', args, {
     cwd: root, encoding: 'utf8', windowsHide: true,
@@ -173,19 +181,31 @@ test('repository discovery handles nested folders, multiple repositories, detach
   const f = await fixture(t);
   const other = await fixture(t);
   await mkdir(path.join(f.root, 'nested'));
-  assert.equal(await discoverRepository(path.join(f.root, 'nested')), f.root);
-  assert.equal(await discoverRepository(other.root), other.root);
+  await assertRepositoryRoot(path.join(f.root, 'nested'), f.root);
+  await assertRepositoryRoot(other.root, other.root);
   assert.equal(await discoverRepository(f.temporaryRoot), undefined);
   await f.git('checkout', '--detach', f.base);
   const detached = await resolveEndpoint(f.root, head());
   assert.equal(detached.kind === 'revision' && detached.sha, f.base);
   const linked = path.join(f.temporaryRoot, 'linked');
   await f.git('worktree', 'add', '--detach', linked, f.base);
-  assert.equal(await discoverRepository(linked), linked);
+  await assertRepositoryRoot(linked, linked);
   await writeFile(path.join(linked, 'modify.txt'), 'linked change\n');
   const changes = await compare(linked, { base: head(), target: workingTree() }, options);
   assert.equal(changes.changes.find((c) => c.path === 'modify.txt')?.status, 'M');
   assert.equal((await readFile(path.join(f.root, 'modify.txt'))).toString(), 'base\n');
+});
+
+test('repository discovery identifies repositories through directory aliases', async (t) => {
+  const f = await fixture(t);
+  const alias = path.join(f.temporaryRoot, 'repository-alias');
+  await mkdir(path.join(f.root, 'nested'));
+  await symlink(f.root, alias, process.platform === 'win32' ? 'junction' : 'dir');
+  try {
+    await assertRepositoryRoot(path.join(alias, 'nested'), alias);
+  } finally {
+    await unlink(alias);
+  }
 });
 
 test('content is byte-preserving, lazy, bounded, and handles external deletion', async (t) => {
