@@ -15,8 +15,11 @@ const revision = (ref: string) => ({ kind: 'revision' as const, ref, label: ref.
 const live = (kind: 'workingTree' | 'index') => ({ kind, label: kind === 'workingTree' ? 'Working Tree' : 'Index' });
 
 interface CheckResult { name: string; passed: boolean; durationMs: number; error?: string; }
+interface GitHostSourceControl extends vscode.SourceControl {
+  readonly onDidDispose: vscode.Event<void>;
+}
 interface GitHostExports {
-  model?: { repositories: { root: string; sourceControl: vscode.SourceControl }[] };
+  model?: { repositories: { root: string; sourceControl: GitHostSourceControl | { sourceControl: GitHostSourceControl } }[] };
 }
 interface ValidationReport {
   passed: boolean;
@@ -175,13 +178,20 @@ export async function run(): Promise<void> {
       assert.ok(gitExtension?.isActive);
       const model = gitExtension.exports.model;
       assert.ok(model);
-      const parents = new Map(await Promise.all(model.repositories.map(async repository =>
-        [await realpath(repository.root), repository.sourceControl] as const)));
+      assert.equal(services.manager.gitParentError, undefined);
+      assert.ok(!services.log.entries.some(entry => entry.event === 'scm.parent.unavailable'));
+      const parents = new Map(await Promise.all(model.repositories.map(async repository => {
+        const control = repository.sourceControl;
+        return [await realpath(repository.root), 'sourceControl' in control ? control.sourceControl : control] as const;
+      })));
       for (const fixtureRepository of repositories) {
         const provider = scm(services, fixtureRepository.root);
         const actualParent = parents.get(fixtureRepository.root);
         assert.ok(actualParent);
         assert.equal(provider.parent, actualParent);
+        assert.equal(typeof actualParent.onDidDispose, 'function');
+        assert.equal(provider.sourceControl.onDidDisposeParent, actualParent.onDidDispose,
+          'The VS Code host must register the Tool as a child of the Git provider.');
         assert.equal(provider.parent.id, 'git');
         assert.equal(await realpath(provider.parent.rootUri!.fsPath), fixtureRepository.root);
         report.scmSnapshots.push({ root: fixtureRepository.root,

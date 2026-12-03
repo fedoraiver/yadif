@@ -8,7 +8,7 @@ Comparisons follow `git diff A B`: Base is on the left and Target on the right. 
 
 ## Install the experimental VSIX
 
-The build is identified by its Git commit hash, targets **VS Code 1.146.0**, and requires Git. It uses experimental SCM APIs and is distributed as a personal VSIX. The [official Proposed API guide](https://code.visualstudio.com/api/advanced-topics/using-proposed-api) recommends Insiders for proposed API development; this package requires explicit API enablement and is not a normal Marketplace release.
+Yadif requires Git and supports **VS Code 1.146.0** and **1.149.0**. This personal VSIX uses its Git commit hash as the build identifier and requires explicit enablement of the experimental SCM APIs. The official guide recommends Insiders for developing with proposed APIs. [VS Code Proposed API guide](https://code.visualstudio.com/api/advanced-topics/using-proposed-api)
 
 1. In Extensions, choose **… → Install from VSIX…** and select `yadif.vsix`.
 2. Fully exit all VS Code windows, then launch the repository with the required flag:
@@ -96,7 +96,7 @@ Layout follows the native Changes Tree/List mode, shared with the other SCM prov
 - Git LFS pointers are shown as stored; no objects are fetched. Submodule gitlinks require opening the submodule repository.
 - Missing revisions and Git/read failures produce errors for reselection or refresh.
 - Experimental SCM APIs can change. The extension's types and proposal declarations are pinned to 1.146.0.
-- Automatic placement uses a read-only adapter to the built-in Git integration in 1.146.0. If that integration changes, yadif reports the incompatibility and defers the tool instead of placing it under an unrelated repository. VS Code upgrades require a compatibility check.
+- Automatic placement uses a read-only adapter to the built-in Git provider. Yadif waits for a verified parent provider and reports incompatible Git interfaces. VS Code upgrades require a compatibility check.
 - To keep the repository row named Yadif Tool, its provider has no `rootUri`. Native Tree view can therefore include filesystem parent folders; choose native List view if you prefer file rows without that grouping.
 
 ## Development

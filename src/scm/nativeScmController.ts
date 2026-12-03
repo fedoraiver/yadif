@@ -186,9 +186,17 @@ export class NativeScmController implements vscode.Disposable {
   private create(root: string, label: string, parent: vscode.SourceControl): NativeScmRepository {
     let sourceControl: vscode.SourceControl;
     try {
-      sourceControl = vscode.scm.createSourceControl('yadif', label, undefined, undefined, false, parent);
+      if (vscode.scm.createSourceControl.length === 5) {
+        // VS Code 1.149 removed the isHidden argument, moving parent to the fifth slot.
+        const createSourceControl = vscode.scm.createSourceControl as (
+          id: string, label: string, rootUri: vscode.Uri | undefined, iconPath: vscode.IconPath | undefined, parent: vscode.SourceControl,
+        ) => vscode.SourceControl;
+        sourceControl = createSourceControl('yadif', label, undefined, undefined, parent);
+      } else {
+        sourceControl = vscode.scm.createSourceControl('yadif', label, undefined, undefined, false, parent);
+      }
     } catch {
-      throw new Error('Yadif requires the experimental SCM APIs. Fully exit VS Code, then launch VS Code 1.146.0 with --enable-proposed-api=yadif.yadif.');
+      throw new Error('Yadif requires the experimental SCM APIs. Fully exit VS Code, then launch it with --enable-proposed-api=yadif.yadif.');
     }
     sourceControl.inputBox.visible = false;
     sourceControl.inputBox.enabled = false;

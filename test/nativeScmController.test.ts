@@ -357,7 +357,7 @@ test('SCM keeps the last result on refresh failure and clears it only when the c
 test('SCM explains how to enable a rejected parent-provider API', () => {
   const h = harness(false);
   h.add(repository('one'));
-  assert.throws(() => h.controller.refresh(), /VS Code 1\.146\.0 with --enable-proposed-api=yadif\.yadif/);
+  assert.throws(() => h.controller.refresh(), /--enable-proposed-api=yadif\.yadif/);
   assert.equal(h.controls.length, 0);
   assert.equal(h.controller.repositories.length, 0);
   assert.equal(h.registrations.length, 0);

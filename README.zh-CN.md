@@ -8,7 +8,7 @@
 
 ## 安装实验版 VSIX
 
-构建以 Git 提交 hash 标识，以 **VS Code 1.146.0** 为兼容基线，需要 Git。它使用实验性 SCM API，以个人 VSIX 分发。[官方 Proposed API 说明](https://code.visualstudio.com/api/advanced-topics/using-proposed-api)建议使用 Insiders 开发提案接口；本安装包需要显式启用接口，不作为普通 Marketplace 版本发布。
+Yadif 需要 Git，支持 **VS Code 1.146.0** 和 **1.149.0**。个人 VSIX 使用 Git 提交 hash 标识构建，需要显式启用实验性 SCM API。官方文档建议使用 Insiders 开发提案接口。[VS Code Proposed API 说明](https://code.visualstudio.com/api/advanced-topics/using-proposed-api)
 
 1. 在扩展面板选择 **… → Install from VSIX…**，安装 `yadif.vsix`。
 2. 完全退出所有 VS Code 窗口，再用所需参数打开仓库：
@@ -96,7 +96,7 @@ Changes 使用原生 Git 状态字母和主题色，保留通常的文件类型�
 - Git LFS 显示存储的指针，不获取对象；Submodule Gitlink 需打开对应子仓库。
 - 引用失效以及 Git、文件读取失败时会提示重新选择或刷新。
 - 实验性 SCM API 可能变化；类型与提案声明固定为 1.146.0。
-- 自动定位通过只读适配器接入 1.146.0 的内置 Git 实现。此内部集成变化时，yadif 会提示兼容性问题并延后显示工具，不将其放在错误仓库下。升级 VS Code 后需要重新检查兼容性。
+- 自动定位通过只读适配器接入内置 Git 提供者。yadif 会等待通过校验的父提供者，并报告 Git 接口兼容性问题。升级 VS Code 后需要重新检查兼容性。
 - 为保留仓库行名称 Yadif Tool，提供者不设置 `rootUri`。原生 Tree 视图因此可能包含文件系统上层目录；若不希望出现这些分组，可选择原生 List 视图。
 
 ## 开发

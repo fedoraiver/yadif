@@ -10,13 +10,15 @@ Git CLI queries use parameterized process arguments without a shell. NUL-delimit
 
 ## Native SCM providers
 
-`scm.createSourceControl('yadif', label, undefined, undefined, false, parent)` creates one independent tool provider per repository, using the `scmProviderOptions` proposal to associate it with the original Git provider. Each tool owns a `Changes` resource group; it never writes into the original Git provider's groups. The native SCM selection determines which provider's Changes are visible. The old `yadif.comparison` Tree View is removed.
+`scm.createSourceControl` creates one independent tool provider per repository. The `scmProviderOptions` proposal associates it with the original Git provider. VS Code 1.149.0 removed the `isHidden` parameter, so registration uses the host function's arity to pass the parent in the fifth or sixth position. Each tool owns its `Changes` resource group. The native SCM selection determines which provider's Changes are visible.
+
+The native tool replaces the original `yadif.comparison` Tree View.
 
 The input box is hidden and disabled. No commit, stage, or discard operations are contributed. Native resource states preserve rename tooltips, working-file mappings, and `yadif.openDiff` commands. Native SCM supplies the shared folder/list mode. `yadif.toggleLayout` retains its command ID and invokes native View as Tree/List actions; `scm.defaultViewMode` is only the initial preference. The separate `yadif.layout` property has been removed.
 
 The single-repository label is `Yadif Tool`; multiple repositories add repository identifiers and disambiguate identical names with paths. Providers omit `rootUri` so the row displays that label. Native Changes Tree grouping can include filesystem parent folders; native List view avoids that grouping.
 
-The native parent relationship keeps each tool under its corresponding Git repository independently of name/path/discovery sorting. The repository list nests the tool as a child. Existing worktree children retain native sibling ordering. A narrow, read-only adapter reads the undeclared built-in Git export `model.repositories[].sourceControl` because Git's public Repository API does not expose the parent SourceControl. The adapter validates provider identity and canonical repository roots. This internal dependency is pinned and validated against VS Code 1.146.0; it is not a public Git API.
+The native parent relationship keeps each tool under its corresponding Git repository independently of name/path/discovery sorting. The repository list nests the tool as a child. Existing worktree children retain native sibling ordering. A read-only adapter reads the built-in Git extension's internal `model.repositories[].sourceControl` export. It accepts the native control exposed directly in VS Code 1.146.0 and inside a Git wrapper in 1.149.0. It validates provider identity and canonical repository roots.
 
 Registration waits for the original Git provider. An unavailable or incompatible association produces explicit diagnostics and no unrelated standalone tool. Closing or reopening the original repository disposes or rebuilds the tool association while comparison persistence remains per root. No VS Code installation files, native sorting state, or Git resource groups are modified.
 
@@ -24,7 +26,7 @@ The provider's native `statusBarCommands` contains a comparison summary such as 
 
 Endpoint selection is available through the tool-row summary, repository context menu, and Command Palette. No repository-layout setting is required, and activation does not prompt for one. The extension does not change global settings or repository configuration files.
 
-Sources: [SCM Provider Guide](https://code.visualstudio.com/api/extension-guides/scm-provider), [1.146.0 parent proposal](https://github.com/microsoft/vscode/blob/1.146.0/src/vscode-dts/vscode.proposed.scmProviderOptions.d.ts), [native parent positioning](https://github.com/microsoft/vscode/blob/1.146.0/src/vs/workbench/contrib/scm/browser/scmRepositoriesViewPane.ts), and [internal Git model export](https://github.com/microsoft/vscode/blob/1.146.0/extensions/git/src/api/extension.ts).
+[SCM Provider Guide](https://code.visualstudio.com/api/extension-guides/scm-provider), [1.146.0 parent proposal](https://github.com/microsoft/vscode/blob/1.146.0/src/vscode-dts/vscode.proposed.scmProviderOptions.d.ts), [1.149.0 parent proposal](https://github.com/microsoft/vscode/blob/1.149.0/src/vscode-dts/vscode.proposed.scmProviderOptions.d.ts), [native parent positioning](https://github.com/microsoft/vscode/blob/1.146.0/src/vs/workbench/contrib/scm/browser/scmRepositoriesViewPane.ts), [internal Git model export](https://github.com/microsoft/vscode/blob/1.146.0/extensions/git/src/api/extension.ts), and [1.149.0 Git wrapper](https://github.com/microsoft/vscode/blob/1.149.0/extensions/git/src/sourceControl.ts).
 
 ## Git-compatible Changes decorations
 
@@ -48,7 +50,7 @@ Sources: [1.146.0 history proposal](https://github.com/microsoft/vscode/blob/1.1
 
 ## Experimental compatibility
 
-The personal package `yadif.vsix` is identified by its Git commit hash and targets VS Code **1.146.0**. Packaging derives the build identity from Git instead of a manually maintained version. The engine declaration starts at `^1.146.0`; stable types and vendored proposal declarations are fixed to **1.146.0**. Enabled proposals are `scmProviderOptions`, `scmHistoryProvider`, and `contribSourceControlHistoryItemMenu`. Automatic parent association also depends on the internal Git adapter described above; upgrades require renewed compatibility checks.
+The personal package `yadif.vsix` is identified by its Git commit hash and supports VS Code **1.146.0** and **1.149.0**. The engine declaration starts at `^1.146.0`. Stable types and vendored proposal declarations are pinned to **1.146.0**. Enabled proposals are `scmProviderOptions`, `scmHistoryProvider`, and `contribSourceControlHistoryItemMenu`. Automatic parent association uses the internal Git adapter described above and requires compatibility checks when VS Code is upgraded.
 
 Development launch, isolated host validation, and installed use require `--enable-proposed-api=yadif.yadif` or the equivalent `"enable-proposed-api": ["yadif.yadif"]` entry in `argv.json`. Installing the VSIX alone does not enable proposals: fully exit VS Code and restart after changing runtime arguments. Missing proposal support produces explicit setup guidance; the old separate view is not used as a fallback. Proposed APIs are unstable, and the [official guide](https://code.visualstudio.com/api/advanced-topics/using-proposed-api) recommends Insiders for development and excludes normal Marketplace publication of extensions using them.
 

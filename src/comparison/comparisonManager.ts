@@ -79,7 +79,7 @@ export class ComparisonManager implements vscode.Disposable {
       }
     }
     if (!this.git) {
-      this.gitParentError = 'Yadif Tool requires the built-in Git extension to be enabled and available. Enable Git and reload VS Code 1.146.0.';
+      this.gitParentError = 'Yadif Tool requires the built-in Git extension to be enabled and available. Enable Git and reload VS Code.';
     }
     this.subscriptions.push(
       vscode.workspace.onDidChangeWorkspaceFolders(() => { void this.discover(); }),

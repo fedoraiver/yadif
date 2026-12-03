@@ -11,7 +11,7 @@ export interface GitParentResolution {
   readonly error?: string;
 }
 
-const unsupportedMessage = 'Yadif Tool cannot associate its repository with the built-in Git provider. The internal Git interface is only verified with VS Code 1.146.0. Reload that version or update yadif for your VS Code version.';
+const unsupportedMessage = 'Yadif Tool cannot associate its repository with the built-in Git provider. The internal Git interface could not be validated. Update Yadif for your VS Code version.';
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object';
@@ -30,7 +30,7 @@ export function gitParentKey(root: string, platform = process.platform): string 
   return platform === 'win32' ? path.win32.normalize(root).toLowerCase() : path.normalize(root);
 }
 
-/** Reads only the 1.146.0 Git internals needed for native SCM parent association. */
+/** Reads the Git internals needed for native SCM parent association. */
 export async function resolveGitParents(
   extension: unknown,
   repositories: readonly RepositoryRoot[],
@@ -65,7 +65,9 @@ export async function resolveGitParents(
       try {
         const root = await canonical(repository.root);
         if (!openRoots.has(root) || ambiguous.has(root)) { continue; }
-        const parent: unknown = repository.sourceControl;
+        // VS Code 1.149 wraps the native SourceControl in its own Git object.
+        const control = repository.sourceControl;
+        const parent = record(control) && 'sourceControl' in control ? control.sourceControl : control;
         if (!sourceControl(parent) || await canonical(parent.rootUri!.fsPath) !== root) {
           invalid = true;
           continue;

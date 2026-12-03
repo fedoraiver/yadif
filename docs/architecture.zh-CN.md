@@ -10,13 +10,15 @@ Git CLI 使用参数化进程调用，不拼接 shell。状态及路径输出按
 
 ## 原生 SCM 提供者
 
-`scm.createSourceControl('yadif', label, undefined, undefined, false, parent)` 通过 `scmProviderOptions` 提案，为每个仓库创建关联到原 Git 提供者的独立工具提供者。各工具拥有自己的 `Changes` 资源组，不写入原 Git 提供者的资源组。原生 SCM 选择决定显示哪个提供者的 Changes。旧的 `yadif.comparison` Tree View 已移除。
+`scm.createSourceControl` 为每个仓库创建独立的工具提供者，通过 `scmProviderOptions` 提案关联到原 Git 提供者。VS Code 1.149.0 移除了 `isHidden` 参数，注册时根据宿主函数的参数数量，将父提供者传入第五或第六个位置。各工具拥有自己的 `Changes` 资源组。原生 SCM 选择决定显示哪个提供者的 Changes。
+
+原生工具取代了原有的 `yadif.comparison` Tree View。
 
 输入框隐藏且禁用，不贡献提交、暂存或丢弃操作。原生资源状态保留重命名提示、工作文件映射与 `yadif.openDiff` 命令。文件夹与列表使用原生 SCM 共享模式。`yadif.toggleLayout` 保留命令 ID 并调用原生 View as Tree/List 操作；`scm.defaultViewMode` 只是初始偏好。独立的 `yadif.layout` 配置项已移除。
 
 单仓库名称为 `Yadif Tool`；多仓库加入仓库标识，同名时使用路径区分。提供者不设置 `rootUri`，让仓库行使用该名称。Changes 原生 Tree 分组可能包含文件系统上层目录，可使用原生 List 视图避免此分组。
 
-原生父子关联让各工具位于对应 Git 仓库下方，不依赖名称、路径或发现时间排序。仓库列表将工具显示为父仓库的子行。已有 worktree 子项沿用原生同级顺序。由于 Git 公开 Repository API 不暴露父 SourceControl，独立只读适配器读取内置 Git 未公开导出的 `model.repositories[].sourceControl`，校验提供者身份及规范仓库根路径。此内部依赖固定并验证于 VS Code 1.146.0，不是 Git 公开 API。
+原生父子关联让各工具位于对应 Git 仓库下方，不依赖名称、路径或发现时间排序。仓库列表将工具显示为父仓库的子行。已有 worktree 子项沿用原生同级顺序。只读适配器读取内置 Git 的内部导出 `model.repositories[].sourceControl`，支持 VS Code 1.146.0 直接提供的原生控件，以及 1.149.0 包装在 Git 对象内的原生控件。适配器会校验提供者身份及规范仓库根路径。
 
 原 Git 提供者未就绪时等待注册；关联不可用或接口不兼容时明确诊断，不创建无关联的独立工具。原仓库关闭、重新打开时释放或重建工具关联，比较仍按根路径持久化。不修改 VS Code 安装文件、原生排序状态或 Git 资源组。
 
@@ -24,7 +26,7 @@ Git CLI 使用参数化进程调用，不拼接 shell。状态及路径输出按
 
 可通过工具行摘要、仓库右键菜单或命令面板选择端点，不要求特定仓库布局设置，激活时也不再弹出相关配置提醒。扩展不修改全局设置或业务仓库配置文件。
 
-来源：[SCM Provider Guide](https://code.visualstudio.com/api/extension-guides/scm-provider)、[1.146.0 父关联提案](https://github.com/microsoft/vscode/blob/1.146.0/src/vscode-dts/vscode.proposed.scmProviderOptions.d.ts)、[原生父子定位](https://github.com/microsoft/vscode/blob/1.146.0/src/vs/workbench/contrib/scm/browser/scmRepositoriesViewPane.ts)及[内部 Git model 导出](https://github.com/microsoft/vscode/blob/1.146.0/extensions/git/src/api/extension.ts)。
+[SCM Provider Guide](https://code.visualstudio.com/api/extension-guides/scm-provider)、[1.146.0 父关联提案](https://github.com/microsoft/vscode/blob/1.146.0/src/vscode-dts/vscode.proposed.scmProviderOptions.d.ts)、[1.149.0 父关联提案](https://github.com/microsoft/vscode/blob/1.149.0/src/vscode-dts/vscode.proposed.scmProviderOptions.d.ts)、[原生父子定位](https://github.com/microsoft/vscode/blob/1.146.0/src/vs/workbench/contrib/scm/browser/scmRepositoriesViewPane.ts)、[内部 Git model 导出](https://github.com/microsoft/vscode/blob/1.146.0/extensions/git/src/api/extension.ts)及 [1.149.0 Git 包装对象](https://github.com/microsoft/vscode/blob/1.149.0/extensions/git/src/sourceControl.ts)。
 
 ## 与 Git 一致的 Changes 装饰
 
@@ -48,7 +50,7 @@ Graph Auto 在 Yadif Tool 活动时也能显示真实提交，无需为查看历
 
 ## 实验版兼容性
 
-个人安装包 `yadif.vsix` 使用 Git 提交 hash 标识构建，以 VS Code **1.146.0** 为基线。打包时从 Git 自动生成构建标识，不维护手动版本号。引擎声明从 `^1.146.0` 开始，稳定类型依赖和随仓库保存的提案声明固定为 **1.146.0**。启用 `scmProviderOptions`、`scmHistoryProvider`、`contribSourceControlHistoryItemMenu` 三项提案。自动父关联也依赖上述内部 Git 适配器，升级后需重新检查兼容性。
+个人安装包 `yadif.vsix` 使用 Git 提交 hash 标识构建，支持 VS Code **1.146.0** 和 **1.149.0**。打包时从 Git 自动生成构建标识，不维护手动版本号。引擎声明从 `^1.146.0` 开始，稳定类型依赖和随仓库保存的提案声明固定为 **1.146.0**。启用 `scmProviderOptions`、`scmHistoryProvider`、`contribSourceControlHistoryItemMenu` 三项提案。自动父关联也依赖上述内部 Git 适配器，升级后需重新检查兼容性。
 
 开发启动、隔离宿主测试与安装后使用均需要 `--enable-proposed-api=yadif.yadif`，或在 `argv.json` 加入等效的 `"enable-proposed-api": ["yadif.yadif"]`。仅安装 VSIX 不会启用提案；改变运行时参数后需完全退出 VS Code 并重启。缺少提案支持时明确提示配置方法，不恢复旧的独立视图。提案接口不稳定，[官方文档](https://code.visualstudio.com/api/advanced-topics/using-proposed-api)建议使用 Insiders 开发，并说明使用提案的扩展不应作为普通 Marketplace 扩展发布。
 

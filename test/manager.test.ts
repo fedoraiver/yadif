@@ -371,7 +371,7 @@ test('unsupported Git parent association reports setup guidance while comparison
   t.after(() => h.manager.dispose());
   await h.manager.initialize();
   assert.equal(h.manager.getGitParent(root), undefined);
-  assert.match(h.manager.gitParentError ?? '', /VS Code 1\.146\.0/);
+  assert.match(h.manager.gitParentError ?? '', /Update Yadif for your VS Code version/);
   assert.equal(h.manager.get(root)?.result?.changes.length, 1);
   assert.equal(h.manager.get(root)?.error, undefined);
 });

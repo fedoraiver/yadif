@@ -30,10 +30,20 @@ test('canonical aliases and Windows path casing associate with the same real rep
   assert.equal(result.parents.get(gitParentKey('C:\\real\\repo', 'win32')), control);
 });
 
+test('resolves the native SourceControl from the built-in Git wrapper', async () => {
+  const root = path.resolve('repo');
+  const control = parent(root);
+  const wrapper = { sourceControl: control };
+  const result = await resolveGitParents({ model: { repositories: [{ root, sourceControl: wrapper }] } },
+    [control], identity);
+  assert.equal(result.error, undefined);
+  assert.equal(result.parents.get(gitParentKey(root)), control);
+});
+
 test('missing or incompatible Git internals fail explicitly instead of accepting a standalone parent', async () => {
   for (const extension of [undefined, {}, { model: null }, { model: {} }, { model: { repositories: {} } }]) {
     const result = await resolveGitParents(extension, [], identity);
-    assert.match(result.error ?? '', /internal Git interface.*VS Code 1\.146\.0/);
+    assert.match(result.error ?? '', /internal Git interface could not be validated/);
     assert.equal(result.parents.size, 0);
   }
   const pending = await resolveGitParents({ model: undefined }, [], identity);
@@ -44,7 +54,8 @@ test('missing or incompatible Git internals fail explicitly instead of accepting
 test('rejects other providers, remote roots, incomplete controls, and mismatched repository identities', async () => {
   const root = path.resolve('repo');
   const controls = [parent(root, 'yadif'), { ...parent(root), rootUri: { scheme: 'vscode-remote', fsPath: root } },
-    { ...parent(root), createResourceGroup: undefined }, parent(path.resolve('other'))];
+    { ...parent(root), createResourceGroup: undefined }, parent(path.resolve('other')),
+    { sourceControl: parent(path.resolve('other')) }];
   for (const control of controls) {
     const result = await resolveGitParents({ model: { repositories: [{ root, sourceControl: control }] } },
       [{ rootUri: local(root) }], identity);
