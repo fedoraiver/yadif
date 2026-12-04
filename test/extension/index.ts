@@ -543,14 +543,12 @@ export async function run(): Promise<void> {
         assert.equal(await document.save(), true);
         assert.deepEqual(await readFile(file.fsPath), Buffer.concat([original, Buffer.from(marker)]));
       } finally {
-        try {
-          if (document && !document.isClosed) {
-            const restore = new vscode.WorkspaceEdit();
-            restore.replace(file, new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length)), original.toString('utf8'));
-            assert.equal(await vscode.workspace.applyEdit(restore), true);
-            assert.equal(await document.save(), true);
-          }
-        } finally { await writeFile(file.fsPath, original); }
+        if (document && !document.isClosed) {
+          const restore = new vscode.WorkspaceEdit();
+          restore.replace(file, new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length)), original.toString('utf8'));
+          assert.equal(await vscode.workspace.applyEdit(restore), true);
+          assert.equal(await document.save(), true);
+        }
       }
       assert.deepEqual(await readFile(file.fsPath), original);
     });
